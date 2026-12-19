@@ -6,6 +6,7 @@ import {
   Trophy, UserPlus, Users, Volume2, X, Zap, type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { asset } from '../lib/assets';
 import { useDB } from '../lib/useDB';
 import { mutateDB, removeLocalAccount, DEFAULT_PREFERENCES } from '../lib/db';
 import { notify } from '../lib/notify';
@@ -625,7 +626,7 @@ export function SettingsPage() {
                 <div className="grid grid-cols-3 gap-2">
                   {PIECE_SETS.map((p) => (
                     <button key={p.id} type="button" onClick={() => setPref('pieceSet', p.id)} className={`rounded-xl border-2 px-2.5 py-2.5 text-left transition-all ${prefs.pieceSet === p.id ? 'border-brand bg-brandsoft/40' : 'border-line bg-surface hover:border-linestrong'}`}>
-                      <div className="flex items-center justify-center gap-1 mb-1.5">{(['wK', 'wQ', 'wN', 'bK'] as const).map((pc) => <img key={pc} src={`/pieces/${p.id}/${pc}.svg`} alt="" className="w-7 h-7 object-contain" />)}</div>
+                      <div className="flex items-center justify-center gap-1 mb-1.5">{(['wK', 'wQ', 'wN', 'bK'] as const).map((pc) => <img key={pc} src={asset(`pieces/${p.id}/${pc}.svg`)} alt="" className="w-7 h-7 object-contain" />)}</div>
                       <div className="text-[12px] font-extrabold">{p.name}</div><div className="text-[10.5px] text-muted leading-snug mt-0.5">{p.description}</div>
                     </button>
                   ))}

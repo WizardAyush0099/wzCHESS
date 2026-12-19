@@ -175,7 +175,7 @@ function AppWithAuth() {
   return (
     <>
       <ThemeSync />
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
         <Suspense fallback={<FullPageLoader />}>
           <AppRoutes />
         </Suspense>

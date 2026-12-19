@@ -6,6 +6,7 @@ import {
   FlipVertical2, Info, Layers, Loader2, Pencil, Play, Plus, RefreshCw, RotateCcw, Save, Share2, Trash2, Upload, Wand2, X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { asset } from '../lib/assets';
 import { useDB } from '../lib/useDB';
 import { useStockfish } from '../lib/useEngine';
 import { lineWhiteScore } from '../lib/engine';
@@ -412,7 +413,7 @@ export function AnalysisPage() {
                 <button type="button" onClick={() => setEditPiece('trash')} className={`w-10 h-10 rounded-xl border grid place-items-center ${editPiece === 'trash' ? 'border-brand bg-brandsoft' : 'border-line bg-surface hover:bg-surface2'}`} title="Remove piece" aria-label="Remove piece"><Trash2 size={16} /></button>
                 {(['w', 'b'] as const).flatMap((color) => ['k', 'q', 'r', 'b', 'n', 'p'].map((t) => {
                   const code = `${color}${t.toUpperCase()}`;
-                  return <button key={code} type="button" onClick={() => setEditPiece(code)} className={`w-10 h-10 rounded-xl border grid place-items-center p-1 ${editPiece === code ? 'border-brand bg-brandsoft' : 'border-line bg-surface hover:bg-surface2'}`} title={`Place ${color === 'w' ? 'white' : 'black'} ${t}`} aria-label={code}><img src={`/pieces/${prefs?.pieceSet ?? 'cburnett'}/${color}${t.toUpperCase()}.svg`} alt="" className="w-full h-full object-contain" /></button>;
+                  return <button key={code} type="button" onClick={() => setEditPiece(code)} className={`w-10 h-10 rounded-xl border grid place-items-center p-1 ${editPiece === code ? 'border-brand bg-brandsoft' : 'border-line bg-surface hover:bg-surface2'}`} title={`Place ${color === 'w' ? 'white' : 'black'} ${t}`} aria-label={code}><img src={asset(`pieces/${prefs?.pieceSet ?? 'cburnett'}/${color}${t.toUpperCase()}.svg`)} alt="" className="w-full h-full object-contain" /></button>;
                 }))}
               </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">

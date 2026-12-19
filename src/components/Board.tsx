@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
 import type { Color } from '../types';
 import { getBoardTheme } from '../lib/themes';
+import { asset } from '../lib/assets';
 
 export interface BoardArrow {
   from: string;
@@ -242,7 +243,7 @@ export default function ChessBoard({
       const controllable = piece ? canControl(piece.color) : false;
       const isAnimateTarget = animate && lastMove?.to === sq;
       const isPromoSquare = pendingPromotion?.to === sq;
-      const pieceSrc = piece ? `/pieces/${pieceSet}/${piece.color}${piece.type.toUpperCase()}.svg` : null;
+      const pieceSrc = piece ? asset(`pieces/${pieceSet}/${piece.color}${piece.type.toUpperCase()}.svg`) : null;
       squares.push(
         <button
           key={sq}
@@ -310,7 +311,7 @@ export default function ChessBoard({
                     if (pending) onMove?.(pending.from, pending.to, p);
                   }}
                 >
-                  <img src={`/pieces/${pieceSet}/${promotionColor(sq)}${p.toUpperCase()}.svg`} alt={`Promote to ${p}`} className="board-piece" />
+                  <img src={asset(`pieces/${pieceSet}/${promotionColor(sq)}${p.toUpperCase()}.svg`)} alt={`Promote to ${p}`} className="board-piece" />
                 </button>
               ))}
             </span>

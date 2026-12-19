@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { BotProfile, Color, GameRecord, GameSource, MoveRecord, TimeControl } from '../types';
 import type { SkillPreset } from '../lib/engine';
+import { asset } from '../lib/assets';
 import { StockfishEngine, chooseEngineMove } from '../lib/engine';
 import { useStockfish } from '../lib/useEngine';
 import ChessBoard from './Board';
@@ -130,7 +131,7 @@ function PlayerStrip({
           <div className="flex items-center gap-2 min-h-[20px]">
             <div className="flex items-center -space-x-1.5">
               {captured.map((p, i) => (
-                <img key={i} src={`/pieces/${pieceSet}/${p.color}${p.type.toUpperCase()}.svg`} alt="" className="w-[17px] h-[17px] object-contain opacity-80" />
+                <img key={i} src={asset(`pieces/${pieceSet}/${p.color}${p.type.toUpperCase()}.svg`)} alt="" className="w-[17px] h-[17px] object-contain opacity-80" />
               ))}
             </div>
             {materialDiff > 0 && <span className="text-[11px] font-bold text-muted">+{materialDiff}</span>}

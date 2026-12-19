@@ -1,4 +1,5 @@
 import type { EngineLine, EngineResult } from '../types';
+import { asset } from './assets';
 
 export type EngineStatus = 'idle' | 'loading' | 'ready' | 'searching' | 'error';
 
@@ -20,7 +21,7 @@ interface PendingRequest {
   cancelled: boolean;
 }
 
-const ENGINE_URL = '/engine/stockfish-19-lite-single.js';
+const ENGINE_URL = asset('engine/stockfish-19-lite-single.js');
 
 /**
  * A small, strict UCI client for the bundled Stockfish 19 Lite (single-thread WASM) worker.

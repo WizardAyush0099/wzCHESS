@@ -34,7 +34,8 @@ export interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
-export const isClerkConfigured = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
+export const clerkPublishableKey = (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || import.meta.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) as string | undefined;
+export const isClerkConfigured = Boolean(clerkPublishableKey);
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 

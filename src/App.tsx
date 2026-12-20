@@ -2,7 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClerkProvider } from '@clerk/clerk-react';
 import { lazy, Suspense } from 'react';
-import { ClerkAuthProvider, LocalAuthProvider, isClerkConfigured, useAuth } from './lib/auth';
+import { ClerkAuthProvider, LocalAuthProvider, clerkPublishableKey, isClerkConfigured, useAuth } from './lib/auth';
 import { useDB } from './lib/useDB';
 import Layout, { FullPageLoader } from './components/Layout';
 
@@ -193,7 +193,7 @@ function AppWithAuth() {
 }
 
 export default function App() {
-  const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+  const clerkKey = clerkPublishableKey;
   if (isClerkConfigured && clerkKey) {
     return (
       <ClerkProvider publishableKey={clerkKey} afterSignOutUrl={import.meta.env.BASE_URL || '/'}>

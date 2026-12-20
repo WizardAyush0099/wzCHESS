@@ -28,7 +28,7 @@ jobs:
         run: npm run build
         env:
           VITE_BASE: /wzCHESS/
-          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY || vars.VITE_CLERK_PUBLISHABLE_KEY }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY || vars.VITE_CLERK_PUBLISHABLE_KEY || 'pk_test_cGxlYXNpbmctYmx1ZWdpbGwtMzk2NC5jbGVyay5hY2NvdW50cy5kZXYk' }}
       - name: Add SPA fallback
         run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
-  ArrowLeft, ArrowRight, Bot, Check, ChevronRight, Clock3, Crown, Dices, FlaskConical, Globe2, Info, Lock, Play, Plus,
+  ArrowLeft, ArrowRight, Bot, Check, ChevronDown, ChevronRight, Clock3, Crown, Dices, FlaskConical, Globe2, Info, Lock, Play, Plus,
   Settings2, Shield, Swords, Target, Trash2, Trophy, Users, Wand2, Zap,
 } from 'lucide-react';
 import type { CustomBot, TimeControl } from '../types';
@@ -19,38 +19,99 @@ import { Avatar, Field, Modal, Notice, PageHeader, Segmented, Toggle } from '../
 
 /* ------------------------------ Play hub ------------------------------ */
 
+function playRowLabel(tc: TimeControl): string {
+  if (tc.category === 'unlimited') return 'Unlimited';
+  const mins = Math.round((tc.initialSeconds ?? 0) / 60);
+  return tc.incrementSeconds > 0 ? `${mins} + ${tc.incrementSeconds} min` : `${mins} min`;
+}
+
 export function PlayHubPage() {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const db = useDB();
+  const navigate = useNavigate();
+  const prefs = user ? db.preferences[user.id] : null;
+  const defaultTc = prefs?.defaultTimeControl && TIME_CONTROLS.some((t) => t.id === prefs.defaultTimeControl) ? prefs.defaultTimeControl : '10+0';
+  const [tcId, setTcId] = useState(defaultTc);
+  const [expanded, setExpanded] = useState(false);
+  const [started, setStarted] = useState<{ config: GameRoomConfig; key: number } | null>(null);
   if (!user) return null;
-  const cards = [
-    { to: '/play/online', title: 'Play Online', text: 'Private rooms and friend challenges. Local preview works between two tabs on this browser; internet matchmaking needs Supabase.', icon: Globe2, badge: 'Local preview', accent: '#3a7bc4' },
-    { to: '/play/computer', title: 'Play Computer', text: 'Ten levels of real Stockfish strength, from novice to maximum. Choose colour, clock, opening or any custom FEN.', icon: Bot, badge: 'Stockfish 19', accent: '#1f925d' },
-    { to: '/play/bots', title: 'wzChess Bot Arena', text: 'Six personalities with unique dialogue, style and strength — plus MR Ayush, THE UNBEATABLE. Create and save your own bots.', icon: Swords, badge: '6 bots + creator', accent: '#d79a2b' },
-    { to: '/play/local', title: 'Two Players, One Screen', text: 'Play a friend sitting next to you. Clocks, hints, sound and full game saving are included.', icon: Users, badge: 'Pass & play', accent: '#7a5bc7' },
-    { to: '/variants', title: 'Chess Variants', text: 'King of the Hill and Three-check are playable now. See which variants are supported and which need a server.', icon: Dices, badge: '2 playable', accent: '#0f8b8d' },
+
+  function startGame() {
+    if (!user) return;
+    const tc = getTimeControl(tcId);
+    const preset = SKILL_LEVELS[3];
+    const pref = prefs?.preferredColor ?? 'random';
+    const myColor: 'w' | 'b' = pref === 'white' ? 'w' : pref === 'black' ? 'b' : Math.random() < 0.5 ? 'w' : 'b';
+    setStarted({
+      key: Date.now(),
+      config: {
+        mode: 'computer', variant: 'standard', skill: preset, playerColor: myColor, playerName: user.displayName,
+        opponentName: `Stockfish · ${preset.label.replace(/^Level \d+ · /, '')}`, opponentAvatar: null, timeControl: tc,
+        hintsDefault: false, save: true, contextLabel: `Quick Game · ${timeControlTitle(tc)}`, backTo: '/play', backLabel: 'New game',
+      },
+    });
+  }
+
+  function openOnline() {
+    if (isGuest) {
+      navigate('/sign-in');
+      return;
+    }
+    navigate('/play/online');
+  }
+
+  if (started) {
+    return (
+      <div className="page">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStarted(null)}><ArrowLeft size={14} /> New game</button>
+          <div className="text-[12px] text-muted">Quick game · unrated · saved automatically</div>
+        </div>
+        <GameRoom key={started.key} config={started.config} />
+      </div>
+    );
+  }
+
+  const rows = [
+    { label: 'Tournaments', emoji: '🏆', onClick: () => navigate('/tournaments') },
+    { label: 'Play a Friend', emoji: '👥', onClick: openOnline },
+    { label: 'Play Bots', emoji: '🤖', onClick: () => navigate('/play/bots') },
+    { label: 'Play Coach', emoji: '🧑‍🏫', onClick: () => navigate('/coaches') },
   ];
+  const extraRows = [
+    { label: 'Custom Game', emoji: '⚙️', onClick: () => navigate('/play/computer') },
+    { label: 'Play in Person', emoji: '📱', onClick: () => navigate('/play/local') },
+  ];
+  const rowClass = 'w-full h-14 rounded-xl bg-surface2 border border-line hover:border-linestrong font-extrabold text-[18px] tracking-tight flex items-center justify-center gap-2.5 transition-colors';
+
   return (
-    <div className="page">
-      <PageHeader eyebrow="Play" title="Choose your game." subtitle="Every standard game is saved automatically. Bot and practice games are unrated, so your chess ratings only change in rated online play." />
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {cards.map((c, i) => (
-          <Link key={c.to} to={c.to} className={`card card-pad card-hover flex flex-col ${i === 1 ? 'md:col-span-2 xl:col-span-1' : ''}`}>
-            <div className="flex items-start justify-between mb-4">
-              <span className="w-11 h-11 rounded-2xl grid place-items-center flex-none" style={{ background: `${c.accent}1c`, color: c.accent }}><c.icon size={21} /></span>
-              <span className="badge">{c.badge}</span>
-            </div>
-            <h2 className="text-[19px] font-extrabold tracking-tight">{c.title}</h2>
-            <p className="text-[13px] text-muted leading-relaxed mt-2 flex-1">{c.text}</p>
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-brand mt-5">Open <ArrowRight size={15} /></span>
-          </Link>
-        ))}
+    <div className="max-w-[440px] mx-auto flex flex-col gap-2.5 py-1">
+      <div className="flex items-center gap-2 px-1 mb-2">
+        <button type="button" className="btn btn-ghost btn-icon btn-sm -ml-1" onClick={() => navigate('/dashboard')} aria-label="Back to home"><ArrowLeft size={20} /></button>
+        <h1 className="text-[20px] font-extrabold tracking-tight flex items-center gap-2"><span aria-hidden="true">♟️</span> New Game</h1>
       </div>
-      <div className="grid md:grid-cols-3 gap-4">
-        <div className="panel p-5 flex items-start gap-3"><span className="w-9 h-9 rounded-xl bg-brandsoft text-brandink grid place-items-center flex-none"><Shield size={17} /></span><div><div className="font-extrabold text-[13.5px]">Standard rules, fully enforced</div><div className="text-[12.5px] text-muted mt-1 leading-relaxed">Castling, en passant, promotion, threefold repetition, the fifty-move rule and insufficient material are all handled by the rules engine.</div></div></div>
-        <div className="panel p-5 flex items-start gap-3"><span className="w-9 h-9 rounded-xl bg-brandsoft text-brandink grid place-items-center flex-none"><Clock3 size={17} /></span><div><div className="font-extrabold text-[13.5px]">Clocks you can trust</div><div className="text-[12.5px] text-muted mt-1 leading-relaxed">Unlimited, bullet, blitz, rapid and classical presets, plus custom time and increment. Clocks run locally; server-authoritative timing arrives with online play.</div></div></div>
-        <div className="panel p-5 flex items-start gap-3"><span className="w-9 h-9 rounded-xl bg-brandsoft text-brandink grid place-items-center flex-none"><Target size={17} /></span><div><div className="font-extrabold text-[13.5px]">Free review after every game</div><div className="text-[12.5px] text-muted mt-1 leading-relaxed">{db.games.filter((g) => g.userId === user.id).length} saved game{db.games.filter((g) => g.userId === user.id).length === 1 ? '' : 's'} in your archive. Review, stats, brilliant moves and mistakes are always free.</div></div></div>
+      <div className="relative">
+        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[20px] pointer-events-none" aria-hidden="true">⏱️</span>
+        <select aria-label="Time control" value={tcId} onChange={(e) => setTcId(e.target.value)} className="w-full h-14 rounded-xl bg-surface2 border border-line pl-12 pr-10 text-center appearance-none font-extrabold text-[19px] text-ink cursor-pointer focus:border-brand outline-none">
+          {TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{playRowLabel(t)} · {t.category}</option>)}
+        </select>
+        <ChevronDown size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
       </div>
+      <button type="button" onClick={startGame} className="w-full h-14 rounded-xl bg-brand hover:bg-brandstrong text-white font-extrabold text-[20px] tracking-tight transition-colors">Start Game</button>
+      <div className="h-1.5" />
+      {rows.map((r) => (
+        <button key={r.label} type="button" onClick={r.onClick} className={rowClass}>
+          <span aria-hidden="true" className="text-[20px] leading-none">{r.emoji}</span> {r.label}
+        </button>
+      ))}
+      <button type="button" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? 'Show fewer options' : 'Show more options'} aria-expanded={expanded} className="h-9 grid place-items-center text-muted hover:text-ink transition-colors">
+        <ChevronDown size={22} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+      {expanded && extraRows.map((r) => (
+        <button key={r.label} type="button" onClick={r.onClick} className={rowClass}>
+          <span aria-hidden="true" className="text-[20px] leading-none">{r.emoji}</span> {r.label}
+        </button>
+      ))}
     </div>
   );
 }

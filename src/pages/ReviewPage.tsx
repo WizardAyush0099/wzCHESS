@@ -305,7 +305,7 @@ export default function ReviewPage() {
                 </div>
               </div>
 
-              <ChessBoard fen={boardFen} orientation={game.playerColor === 'w' ? 'white' : 'black'} lastMove={lastMove} arrows={arrows} movableColor="none" autoQueen={prefs?.autoQueen ?? false} showCoordinates={prefs?.showCoordinates ?? true} showLegalMoves={prefs?.showLegalMoves ?? true} pieceSet={prefs?.pieceSet ?? 'cburnett'} boardTheme={prefs?.boardTheme ?? 'wz-green'} animate={prefs?.animations ?? true} />
+              <ChessBoard fen={boardFen} orientation={game.playerColor === 'w' ? 'white' : 'black'} lastMove={lastMove} arrows={arrows} movableColor="none" autoQueen={prefs?.autoQueen ?? false} showCoordinates={prefs?.showCoordinates ?? true} showLegalMoves={prefs?.showLegalMoves ?? true} pieceSet={prefs?.pieceSet ?? 'cburnett'} boardTheme={prefs?.boardTheme ?? 'wz-green'} animate={prefs?.animations ?? true} moveEffect={current && (current.classification === 'brilliant' || current.classification === 'great') ? { kind: current.classification, square: current.uci.slice(2, 4), key: current.ply } : null} />
 
               {/* Current move detail */}
               {ply === 0 ? (

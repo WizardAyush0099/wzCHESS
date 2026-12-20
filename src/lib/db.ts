@@ -72,6 +72,7 @@ export function emptyDB(): DB {
   return {
     version: 1,
     users: [],
+    wallets: {},
     preferences: {},
     ratings: {},
     games: [],

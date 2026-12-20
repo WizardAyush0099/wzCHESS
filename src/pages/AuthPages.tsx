@@ -5,6 +5,7 @@ import {
   ArrowRight, BarChart3, Bot, Check, ChevronLeft, Copy, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, Sparkles, Swords, Target, User, UserPlus, Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { BASE_URL } from '../lib/assets';
 import { isEmail, sanitizeUsername } from '../lib/chess';
 import { AVATAR_COLORS } from '../lib/themes';
 import { Avatar, Field, Notice, Toggle } from '../components/ui';
@@ -191,7 +192,7 @@ export function SignInPage() {
   if (mode === 'clerk') {
     return (
       <AuthShell title="Welcome back." subtitle="Sign in securely with Clerk to continue your chess improvement." footer={<>New to wzChess? <Link to="/sign-up" className="link">Create an account</Link></>}>
-        <div className="flex justify-center"><SignIn fallbackRedirectUrl="/" signUpUrl="/sign-up" /></div>
+        <div className="flex justify-center"><SignIn fallbackRedirectUrl={BASE_URL} signUpUrl={`${BASE_URL}sign-up`} /></div>
       </AuthShell>
     );
   }
@@ -245,7 +246,7 @@ export function SignUpPage() {
   if (mode === 'clerk') {
     return (
       <AuthShell title="Create your account." subtitle="One free account for games, unlimited reviews, puzzles, coaching and stats." footer={<>Already have an account? <Link to="/sign-in" className="link">Sign in</Link></>}>
-        <div className="flex justify-center"><SignUp fallbackRedirectUrl="/onboarding" signInUrl="/sign-in" /></div>
+        <div className="flex justify-center"><SignUp fallbackRedirectUrl={`${BASE_URL}onboarding`} signInUrl={`${BASE_URL}sign-in`} /></div>
       </AuthShell>
     );
   }
@@ -322,7 +323,7 @@ export function ForgotPasswordPage() {
   if (mode === 'clerk') {
     return (
       <AuthShell title="Reset your password." subtitle="Clerk handles account recovery securely. Use the Forgot password link on the sign-in panel." footer={<Link to="/sign-in" className="link">Back to sign in</Link>}>
-        <div className="flex justify-center"><SignIn fallbackRedirectUrl="/" signUpUrl="/sign-up" /></div>
+        <div className="flex justify-center"><SignIn fallbackRedirectUrl={BASE_URL} signUpUrl={`${BASE_URL}sign-up`} /></div>
       </AuthShell>
     );
   }

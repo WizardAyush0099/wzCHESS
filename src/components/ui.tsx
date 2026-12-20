@@ -3,14 +3,32 @@ import { X, ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { initials } from '../lib/chess';
 
-export function Avatar({ name, src, color, size = 36, className = '' }: { name: string; src?: string | null; color?: string; size?: number; className?: string }) {
+export function Avatar({ name, src, color, glyph, size = 36, className = '' }: { name: string; src?: string | null; color?: string; glyph?: string | null; size?: number; className?: string }) {
   if (src) {
     return <img src={src} alt={name} className={`avatar ${className}`} style={{ width: size, height: size, objectFit: 'cover' }} />;
   }
   return (
-    <span className={`avatar-fallback avatar ${className}`} style={{ width: size, height: size, fontSize: Math.max(11, size * 0.36), background: color ? `${color}22` : undefined, color: color ?? undefined, borderColor: color ? `${color}55` : undefined }} aria-hidden="true">
-      {initials(name)}
+    <span className={`avatar-fallback avatar ${className}`} style={{ width: size, height: size, fontSize: glyph ? Math.max(13, size * 0.5) : Math.max(11, size * 0.36), background: color ? `${color}22` : undefined, color: color ?? undefined, borderColor: color ? `${color}55` : undefined }} aria-hidden="true">
+      {glyph || initials(name)}
     </span>
+  );
+}
+
+/** Half-white, half-black king mark used on the home top bar. */
+export function KingLogo({ size = 30 }: { size?: number }) {
+  const shape = (
+    <>
+      <path d="M16 3v7M12.8 6.2h6.4" />
+      <path d="M11.5 24c-1.2-5.2-.4-8.4 1.8-10.6L11 9.2l3.6 2L16 8l1.4 3.2 3.6-2-2.3 4.2c2.2 2.2 3 5.4 1.8 10.6z" />
+      <path d="M9.5 24h13v3.2h-13zM8 27.2h16V30H8z" />
+    </>
+  );
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="flex-none">
+      <g fill="#f5f5f5" stroke="#141414" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">{shape}</g>
+      <g clipPath="url(#kinglogo-right)" fill="#141414" stroke="#f5f5f5" strokeWidth="0.9" strokeLinejoin="round" strokeLinecap="round">{shape}</g>
+      <defs><clipPath id="kinglogo-right"><rect x="16" y="0" width="16" height="32" /></clipPath></defs>
+    </svg>
   );
 }
 

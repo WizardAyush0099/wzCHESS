@@ -18,7 +18,8 @@ import {
   DEFAULT_GAME_FILTER, PUZZLE_CATEGORIES, buildImprovementReport, colorPerformance, dailyActivity, filterGames, getLevel, getUserGames, labelPuzzleCategory, type GameFilter,
   openingStats, performanceByCategory, puzzleSummary, reviewInsights, summarizeGames, terminationLabel, weakestOpenings,
 } from '../lib/stats';
-import { AVATAR_COLORS, BOARD_THEMES, PIECE_SETS } from '../lib/themes';
+import { AVATAR_COLORS, BOARD_THEMES, PIECE_SETS, themeOwned } from '../lib/themes';
+import { getWallet } from '../lib/economy';
 import { TIME_CONTROLS, downloadText, formatDate, formatDuration, timeAgo, timeControlTitle, uid } from '../lib/chess';
 import { playSound } from '../lib/sounds';
 import type { TimeControl } from '../types';
@@ -613,12 +614,16 @@ export function SettingsPage() {
               <div>
                 <div className="label">Board theme</div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {BOARD_THEMES.map((t) => (
-                    <button key={t.id} type="button" onClick={() => setPref('boardTheme', t.id)} className={`rounded-xl border-2 p-2 text-left transition-all ${prefs.boardTheme === t.id ? 'border-brand bg-brandsoft/40' : 'border-line bg-surface hover:border-linestrong'}`}>
-                      <div className="grid grid-cols-4 rounded-lg overflow-hidden h-7 mb-1.5"><div style={{ background: t.light }} /><div style={{ background: t.dark }} /><div style={{ background: t.light }} /><div style={{ background: t.dark }} /><div style={{ background: t.dark }} /><div style={{ background: t.light }} /><div style={{ background: t.dark }} /><div style={{ background: t.light }} /></div>
-                      <div className="text-[11.5px] font-bold truncate">{t.name}</div>
-                    </button>
-                  ))}
+                  {BOARD_THEMES.map((t) => {
+                    const locked = !themeOwned(t.id, getWallet(db, me.id).owned);
+                    return (
+                      <button key={t.id} type="button" onClick={() => (locked ? navigate('/shop') : setPref('boardTheme', t.id))} className={`relative rounded-xl border-2 p-2 text-left transition-all ${prefs.boardTheme === t.id ? 'border-brand bg-brandsoft/40' : 'border-line bg-surface hover:border-linestrong'}`} title={locked ? 'Buy this board in the Shop' : t.name}>
+                        <div className="grid grid-cols-4 rounded-lg overflow-hidden h-7 mb-1.5"><div style={{ background: t.light }} /><div style={{ background: t.dark }} /><div style={{ background: t.light }} /><div style={{ background: t.dark }} /><div style={{ background: t.dark }} /><div style={{ background: t.light }} /><div style={{ background: t.dark }} /><div style={{ background: t.light }} /></div>
+                        <div className="text-[11.5px] font-bold truncate">{t.name}</div>
+                        {locked && <span className="absolute top-1.5 right-1.5 badge badge-gold !h-[16px] !text-[9px] !px-1.5">Shop</span>}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div>

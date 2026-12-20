@@ -97,7 +97,7 @@ function replayMoves(g: Chess): MoveRecord[] {
 /* ------------------------------ Lobby ------------------------------ */
 
 export function OnlinePage() {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const db = useDB();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -135,6 +135,18 @@ export function OnlinePage() {
   }
 
   const inviteUrl = `${window.location.origin}/play/online?room=`;
+
+  if (isGuest) {
+    return (
+      <div className="page max-w-[560px]">
+        <PageHeader eyebrow="Play Online" title="Sign in to play online." subtitle="Online games and friend challenges need an account, so results and rewards belong to you." />
+        <div className="card card-pad flex flex-col gap-3 items-start">
+          <p className="text-[13px] text-inksoft leading-relaxed">Create a free account or sign in from your profile. Local practice games against Stockfish and bots still work without an account.</p>
+          <div className="flex flex-wrap gap-2"><Link to="/sign-in" className="btn btn-primary">Sign in</Link><Link to="/play" className="btn btn-secondary">Back to Play</Link></div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page">

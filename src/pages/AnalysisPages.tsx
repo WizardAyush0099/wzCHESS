@@ -110,6 +110,7 @@ export function AnalysisPage() {
   const [editEp, setEditEp] = useState('');
   const [editPiece, setEditPiece] = useState('wQ');
   const [editError, setEditError] = useState<string | null>(null);
+  const [moveEffect, setMoveEffect] = useState<{ kind: 'brilliant' | 'great'; square: string; key: number } | null>(null);
 
   const currentFen = cursor === 0 ? startFen : moves[cursor - 1]?.fenAfter ?? startFen;
   const currentMove = cursor > 0 ? moves[cursor - 1] : null;
@@ -171,6 +172,26 @@ export function AnalysisPage() {
       const m = c.move({ from, to, promotion });
       if (!m) return false;
       const rec: LineMove = { san: m.san, uci: `${m.from}${m.to}${m.promotion ?? ''}`, from: m.from, to: m.to, promotion: m.promotion, fenBefore: before, fenAfter: c.fen() };
+      // Special animation when the played move is the engine's top choice and is brilliant or great.
+      const bestUci = fresh?.lines?.[0]?.pv?.[0] ?? null;
+      if (bestUci && bestUci === rec.uci) {
+        const mover = c.get(m.to as Square);
+        const values: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+        let kind: 'brilliant' | 'great' | null = null;
+        if (mover) {
+          const attackers = (c.moves({ verbose: true }) as { to: string; captured?: string; piece: string }[]).filter((om) => om.to === m.to && om.captured);
+          if (attackers.length > 0) {
+            const capValue = Math.min(...attackers.map((a) => values[a.piece] ?? 0));
+            if ((values[mover.type] ?? 0) > capValue) kind = 'brilliant';
+          }
+        }
+        if (!kind && (m.captured || m.san.includes('+') || m.san.includes('#'))) kind = 'great';
+        if (kind) {
+          const key = Date.now();
+          setMoveEffect({ kind, square: m.to, key });
+          window.setTimeout(() => setMoveEffect((cur) => (cur && cur.key === key ? null : cur)), 2400);
+        }
+      }
       const nextMoves = [...moves.slice(0, cursor), rec];
       setMoves(nextMoves);
       setCursor(nextMoves.length);
@@ -399,6 +420,7 @@ export function AnalysisPage() {
                 pieceSet={prefs?.pieceSet ?? 'cburnett'}
                 boardTheme={prefs?.boardTheme ?? 'wz-green'}
                 animate={prefs?.animations ?? true}
+                moveEffect={moveEffect}
               />
             </div>
           </div>

@@ -60,6 +60,11 @@ const Community = {
   Notifications: lazy(() => import('./pages/CommunityPages').then((m) => ({ default: m.NotificationsPage }))),
   Admin: lazy(() => import('./pages/CommunityPages').then((m) => ({ default: m.AdminPage }))),
 };
+const Shop = {
+  Shop: lazy(() => import('./pages/ShopPages').then((m) => ({ default: m.ShopPage }))),
+  Cart: lazy(() => import('./pages/ShopPages').then((m) => ({ default: m.CartPage }))),
+  Events: lazy(() => import('./pages/ShopPages').then((m) => ({ default: m.EventsPage }))),
+};
 const Account = {
   Profile: lazy(() => import('./pages/ProfilePages').then((m) => ({ default: m.ProfilePage }))),
   Stats: lazy(() => import('./pages/ProfilePages').then((m) => ({ default: m.StatsPage }))),
@@ -158,6 +163,9 @@ function AppRoutes() {
         <Route path="/messages" element={<Community.Messages />} />
         <Route path="/notifications" element={<Community.Notifications />} />
         <Route path="/admin" element={<Community.Admin />} />
+        <Route path="/shop" element={<Shop.Shop />} />
+        <Route path="/cart" element={<Shop.Cart />} />
+        <Route path="/events" element={<Shop.Events />} />
         <Route path="/profile" element={<Account.Profile />} />
         <Route path="/profile/:username" element={<Account.Profile />} />
         <Route path="/stats" element={<Account.Stats />} />
@@ -188,7 +196,7 @@ export default function App() {
   const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
   if (isClerkConfigured && clerkKey) {
     return (
-      <ClerkProvider publishableKey={clerkKey} afterSignOutUrl="/">
+      <ClerkProvider publishableKey={clerkKey} afterSignOutUrl={import.meta.env.BASE_URL || '/'}>
         <ClerkAuthProvider>
           <AppWithAuth />
         </ClerkAuthProvider>

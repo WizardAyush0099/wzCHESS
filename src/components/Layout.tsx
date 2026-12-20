@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, Bell, BookOpen, Bot, Castle, ChevronRight, Compass, Dices, FlaskConical, GraduationCap, History, Home,
-  LineChart, LogOut, Menu, MessageSquare, MonitorPlay, Moon, Puzzle, Search, Settings, Shield, Sparkles, Sun,
+  BarChart3, Bell, BookOpen, Bot, CalendarDays, Castle, ChevronRight, Compass, Dices, FlaskConical, GraduationCap, History, Home,
+  LineChart, LogOut, Menu, MessageSquare, MonitorPlay, Puzzle, Search, Settings, Shield, ShoppingCart, Sparkles, Store,
   Swords, TriangleAlert, Trophy, User, Users, X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useDB } from '../lib/useDB';
 import { getLevel } from '../lib/stats';
-import { updatePreferencesData } from '../lib/services';
+import { getWallet } from '../lib/economy';
 import { Avatar } from './ui';
 
 interface NavItem { to: string; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; end?: boolean; badge?: boolean }
@@ -41,6 +41,11 @@ export const NAV_GROUPS: NavGroup[] = [
     { to: '/friends', label: 'Friends', icon: Users },
     { to: '/clubs', label: 'Clubs', icon: Shield },
     { to: '/messages', label: 'Messages', icon: MessageSquare },
+  ] },
+  { label: 'Rewards', items: [
+    { to: '/events', label: 'Events & Missions', icon: CalendarDays },
+    { to: '/shop', label: 'Shop', icon: Store },
+    { to: '/cart', label: 'Cart', icon: ShoppingCart },
   ] },
   { label: 'Account', items: [
     { to: '/profile', label: 'My Profile', icon: User },
@@ -82,8 +87,8 @@ export default function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [moreOpen, setMoreOpen] = useState(false);
-  const prefs = user ? db.preferences[user.id] : null;
   const unread = user ? db.notifications.filter((n) => n.userId === user.id && !n.read).length : 0;
+  const cartCount = user ? getWallet(db, user.id).cart.length : 0;
 
   useEffect(() => {
     setMoreOpen(false);
@@ -92,11 +97,7 @@ export default function Layout() {
 
   if (!user) return null;
   const level = getLevel(user.xp ?? 0);
-  const isDark = prefs?.theme !== 'light';
-
-  function toggleTheme() {
-    updatePreferencesData(user!.id, { theme: isDark ? 'light' : 'dark' });
-  }
+  const isHome = location.pathname === '/dashboard';
 
   return (
     <div className="min-h-screen bg-app">
@@ -120,30 +121,34 @@ export default function Layout() {
         <div className="p-2.5 border-t border-line">
           <div className="flex items-center gap-2 rounded-[10px] px-2 py-2 hover:bg-surface2 transition-colors">
             <Link to="/profile" className="flex items-center gap-2.5 min-w-0 flex-1">
-              <Avatar name={user.displayName} src={user.avatarUrl} color={user.avatarColor} size={34} />
+              <Avatar name={user.displayName} src={user.avatarUrl} color={user.avatarColor} glyph={user.avatarGlyph} size={34} />
               <div className="min-w-0">
                 <div className="text-[13px] font-extrabold truncate">{user.displayName}</div>
                 <div className="text-[11px] text-muted truncate">{isGuest ? 'Guest · not signed in' : `Level ${level.level} · ${level.title}`}</div>
               </div>
             </Link>
-            <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={toggleTheme} aria-label="Toggle light or dark theme" title="Toggle theme">{isDark ? <Sun size={15} /> : <Moon size={15} />}</button>
             {!isGuest && <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={async () => { await signOut(); navigate('/dashboard'); }} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>}
           </div>
         </div>
       </aside>
 
-      {/* Mobile top bar */}
-      <header className="lg:hidden sticky top-0 z-40 h-14 bg-surface border-b border-line flex items-center justify-between px-4">
-        <BrandMark />
-        <div className="flex items-center gap-1">
-          <button type="button" className="btn btn-ghost btn-icon btn-sm relative" onClick={toggleTheme} aria-label="Toggle theme">{isDark ? <Sun size={17} /> : <Moon size={17} />}</button>
-          <Link to="/notifications" className="btn btn-ghost btn-icon btn-sm relative" aria-label="Notifications">
-            <Bell size={18} />
-            {unread > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-danger text-white text-[9.5px] font-extrabold grid place-items-center">{unread > 9 ? '9+' : unread}</span>}
-          </Link>
-          <Link to="/profile" className="ml-1" aria-label="Profile"><Avatar name={user.displayName} src={user.avatarUrl} color={user.avatarColor} size={32} /></Link>
-        </div>
-      </header>
+      {/* Mobile top bar (the home page has its own top bar) */}
+      {!isHome && (
+        <header className="lg:hidden sticky top-0 z-40 h-14 bg-surface border-b border-line flex items-center justify-between px-4">
+          <BrandMark />
+          <div className="flex items-center gap-1">
+            <Link to="/cart" className="btn btn-ghost btn-icon btn-sm relative" aria-label="Cart">
+              <ShoppingCart size={18} />
+              {cartCount > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-brand text-white text-[9.5px] font-extrabold grid place-items-center">{cartCount}</span>}
+            </Link>
+            <Link to="/notifications" className="btn btn-ghost btn-icon btn-sm relative" aria-label="Notifications">
+              <Bell size={18} />
+              {unread > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-danger text-white text-[9.5px] font-extrabold grid place-items-center">{unread > 9 ? '9+' : unread}</span>}
+            </Link>
+            <Link to="/profile" className="ml-1" aria-label="Profile"><Avatar name={user.displayName} src={user.avatarUrl} color={user.avatarColor} glyph={user.avatarGlyph} size={32} /></Link>
+          </div>
+        </header>
+      )}
 
       <div className="lg:pl-[224px]">
         <main className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 py-4 sm:py-6 pb-[156px] lg:pb-10">

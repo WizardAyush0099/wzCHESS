@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
 import type { Color } from '../types';
 import { getBoardTheme } from '../lib/themes';
@@ -8,6 +8,12 @@ export interface BoardArrow {
   from: string;
   to: string;
   color?: string;
+}
+
+export interface BoardMoveEffect {
+  kind: 'brilliant' | 'great';
+  square: string;
+  key: number | string;
 }
 
 export interface ChessBoardProps {
@@ -30,6 +36,8 @@ export interface ChessBoardProps {
   pieceSet?: string;
   boardTheme?: string;
   animate?: boolean;
+  /** Special animation on a square for a brilliant or great move. */
+  moveEffect?: BoardMoveEffect | null;
   className?: string;
 }
 
@@ -45,6 +53,17 @@ function screenPos(sq: string, orientation: 'white' | 'black'): { col: number; r
     row: orientation === 'white' ? 7 - rank : rank,
   };
 }
+
+const SPARKLES: { sx: number; sy: number; delay: number }[] = [
+  { sx: -26, sy: -24, delay: 0 },
+  { sx: 26, sy: -22, delay: 0.05 },
+  { sx: -28, sy: 20, delay: 0.1 },
+  { sx: 28, sy: 22, delay: 0.12 },
+  { sx: 0, sy: -34, delay: 0.08 },
+  { sx: -34, sy: 0, delay: 0.15 },
+  { sx: 34, sy: 0, delay: 0.02 },
+  { sx: 0, sy: 34, delay: 0.18 },
+];
 
 export default function ChessBoard({
   fen,
@@ -66,11 +85,19 @@ export default function ChessBoard({
   pieceSet = 'cburnett',
   boardTheme = 'wz-green',
   animate = true,
+  moveEffect = null,
   className = '',
 }: ChessBoardProps) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [dragFrom, setDragFrom] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
+  const [dragRender, setDragRender] = useState<{ from: string; x: number; y: number; size: number } | null>(null);
+
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const orientationRef = useRef(orientation);
+  orientationRef.current = orientation;
+  const dragRef = useRef<{ from: string; x: number; y: number; startX: number; startY: number; moved: boolean; size: number } | null>(null);
+  const suppressClickRef = useRef(false);
+  const attemptRef = useRef<(from: string, to: string) => boolean>(() => false);
 
   const theme = getBoardTheme(boardTheme);
   const display = useMemo(() => {
@@ -91,8 +118,9 @@ export default function ChessBoard({
 
   useEffect(() => {
     setSelected(null);
-    setDragFrom(null);
     setPendingPromotion(null);
+    dragRef.current = null;
+    setDragRender(null);
   }, [fen, legalFen, orientation]);
 
   const isEditor = editorMode || Boolean(onSquareClick);
@@ -130,25 +158,36 @@ export default function ChessBoard({
     return null;
   }, [display, checkSquare]);
 
-  function attemptMove(from: string, to: string) {
-    const move = targets.get(to);
-    if (!move) return false;
-    if (move.promotion) {
-      if (autoQueen) {
+  /** Move a piece using the current rule position. Returns true when the move was handed to onMove. */
+  function moveFromTo(from: string, to: string): boolean {
+    if (!rules || !onMove) return false;
+    try {
+      const legal = (rules.moves({ square: from as Square, verbose: true }) as Move[]).find((m) => m.to === to);
+      if (!legal) return false;
+      if (legal.promotion) {
+        if (autoQueen) {
+          setSelected(null);
+          onMove(from, to, 'q');
+          return true;
+        }
         setSelected(null);
-        onMove?.(from, to, 'q');
-        return true;
+        setPendingPromotion({ from, to });
+        return false;
       }
-      setPendingPromotion({ from, to });
       setSelected(null);
+      onMove(from, to);
+      return true;
+    } catch {
       return false;
     }
-    setSelected(null);
-    onMove?.(from, to);
-    return true;
   }
+  attemptRef.current = moveFromTo;
 
   function handleSquareClick(sq: string) {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
     if (isEditor) {
       onSquareClick?.(sq);
       return;
@@ -160,7 +199,7 @@ export default function ChessBoard({
         return;
       }
       if (targets.has(sq)) {
-        attemptMove(selected, sq);
+        moveFromTo(selected, sq);
         return;
       }
     }
@@ -173,53 +212,81 @@ export default function ChessBoard({
     }
   }
 
-  function handleDragStart(e: DragEvent<HTMLButtonElement>, sq: string) {
-    if (isEditor) return;
+  function handlePointerDown(e: React.PointerEvent<HTMLButtonElement>, sq: string) {
+    if (isEditor || !onMove || e.button !== 0) return;
     const piece = display.get(sq as Square);
-    if (!piece || !canControl(piece.color)) {
-      e.preventDefault();
-      return;
-    }
-    setSelected(sq);
-    setDragFrom(sq);
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', sq);
+    if (!piece || !canControl(piece.color)) return;
+    const rect = shellRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    dragRef.current = {
+      from: sq,
+      x: e.clientX,
+      y: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      size: rect.width / 8,
+    };
   }
 
-  function handleDrop(e: DragEvent<HTMLButtonElement>, sq: string) {
-    if (isEditor) return;
-    e.preventDefault();
-    const from = dragFrom ?? e.dataTransfer.getData('text/plain') ?? selected;
-    setDragFrom(null);
-    if (from && from !== sq && display.get(from as Square)) {
-      // Temporarily compute legal targets from the dragged square.
-      try {
-        const r = new Chess(legalFen ?? fen, { skipValidation: Boolean(legalFen) });
-        const move = (r.moves({ square: from as Square, verbose: true }) as Move[]).find((m) => m.to === sq);
-        if (move) {
-          if (move.promotion) {
-            if (autoQueen) {
-              setSelected(null);
-              onMove?.(from, sq, 'q');
-            } else {
-              setPendingPromotion({ from, to: sq });
-              setSelected(null);
-            }
-          } else {
-            setSelected(null);
-            onMove?.(from, sq);
-          }
-          return;
-        }
-      } catch {
-        // fall through
+  // Drag with mouse, pen or touch. Taps still fall through to onClick.
+  useEffect(() => {
+    function squareAtPoint(x: number, y: number): string | null {
+      const el = shellRef.current;
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) return null;
+      const col = Math.min(7, Math.max(0, Math.floor(((x - rect.left) / rect.width) * 8)));
+      const row = Math.min(7, Math.max(0, Math.floor(((y - rect.top) / rect.height) * 8)));
+      const white = orientationRef.current === 'white';
+      const fileIdx = white ? col : 7 - col;
+      const rankIdx = white ? 7 - row : row;
+      return `${FILES[fileIdx]}${RANKS[rankIdx]}`;
+    }
+    function onPointerMove(e: PointerEvent) {
+      const d = dragRef.current;
+      if (!d) return;
+      d.x = e.clientX;
+      d.y = e.clientY;
+      if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5) d.moved = true;
+      if (d.moved) {
+        if (e.cancelable) e.preventDefault();
+        setDragRender({ from: d.from, x: d.x, y: d.y, size: d.size });
       }
-      setSelected(null);
     }
-  }
+    function onPointerUp(e: PointerEvent) {
+      const d = dragRef.current;
+      if (!d) return;
+      dragRef.current = null;
+      setDragRender(null);
+      if (!d.moved) return;
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 80);
+      const sq = squareAtPoint(e.clientX, e.clientY);
+      if (sq && sq !== d.from) {
+        const ok = attemptRef.current(d.from, sq);
+        if (!ok) setSelected(null);
+      } else {
+        setSelected(null);
+      }
+    }
+    function onPointerCancel() {
+      dragRef.current = null;
+      setDragRender(null);
+    }
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    };
+  }, []);
 
-  function promotionColor(sq: string): Color {
-    // The pawn belongs to the side that can move in the rules position.
+  function promotionColor(): Color {
     return (rules?.turn() ?? display.turn()) as Color;
   }
 
@@ -241,9 +308,22 @@ export default function ChessBoard({
       const isCheck = checkedKingSquare === sq;
       const isPremove = premove && (premove.from === sq || premove.to === sq);
       const controllable = piece ? canControl(piece.color) : false;
-      const isAnimateTarget = animate && lastMove?.to === sq;
       const isPromoSquare = pendingPromotion?.to === sq;
       const pieceSrc = piece ? asset(`pieces/${pieceSet}/${piece.color}${piece.type.toUpperCase()}.svg`) : null;
+
+      // Slide the moved piece from its old square to the new square.
+      let slideStyle: React.CSSProperties | undefined;
+      let slideKey = '';
+      if (animate && showLastMove && lastMove && lastMove.to === sq && lastMove.from !== lastMove.to && piece) {
+        const fromPos = screenPos(lastMove.from, orientation);
+        const toPos = screenPos(lastMove.to, orientation);
+        slideStyle = {
+          ['--slide-x' as string]: `${(fromPos.col - toPos.col) * 100}%`,
+          ['--slide-y' as string]: `${(fromPos.row - toPos.row) * 100}%`,
+        };
+        slideKey = `${lastMove.from}-${lastMove.to}-${sq}`;
+      }
+
       squares.push(
         <button
           key={sq}
@@ -257,8 +337,8 @@ export default function ChessBoard({
             isLast ? 'last-move' : '',
             isCheck ? 'in-check' : '',
             isPremove ? 'premove' : '',
-            dragFrom === sq ? 'dragging' : '',
-            isAnimateTarget ? 'animate-in' : '',
+            dragRender?.from === sq ? 'dragging' : '',
+            slideStyle ? 'piece-slide' : '',
           ].join(' ')}
           style={{
             left: `${dc * 12.5}%`,
@@ -267,12 +347,7 @@ export default function ChessBoard({
             color: isLight ? theme.coordLight : theme.coordDark,
           }}
           onClick={() => handleSquareClick(sq)}
-          draggable={!isEditor && controllable}
-          onDragStart={(e) => handleDragStart(e, sq)}
-          onDragOver={(e) => {
-            if (!isEditor && selected) e.preventDefault();
-          }}
-          onDrop={(e) => handleDrop(e, sq)}
+          onPointerDown={(e) => handlePointerDown(e, sq)}
           onContextMenu={(e) => {
             if (!isEditor) {
               e.preventDefault();
@@ -288,7 +363,16 @@ export default function ChessBoard({
           )}
           {isTarget && showLegalMoves && !isCaptureTarget && <span className="move-dot" />}
           {isTarget && showLegalMoves && isCaptureTarget && <span className="capture-ring" />}
-          {pieceSrc && <img className="board-piece" src={pieceSrc} alt="" draggable={false} />}
+          {pieceSrc && (
+            <img
+              key={slideKey || undefined}
+              className="board-piece"
+              src={pieceSrc}
+              alt=""
+              draggable={false}
+              style={slideStyle}
+            />
+          )}
           {isPromoSquare && (
             <span
               className="promo-menu"
@@ -299,6 +383,7 @@ export default function ChessBoard({
                 transform: 'translateX(-50%)',
               }}
               onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
             >
               {(['q', 'r', 'b', 'n'] as const).map((p) => (
                 <button
@@ -311,7 +396,7 @@ export default function ChessBoard({
                     if (pending) onMove?.(pending.from, pending.to, p);
                   }}
                 >
-                  <img src={asset(`pieces/${pieceSet}/${promotionColor(sq)}${p.toUpperCase()}.svg`)} alt={`Promote to ${p}`} className="board-piece" />
+                  <img src={asset(`pieces/${pieceSet}/${promotionColor()}${p.toUpperCase()}.svg`)} alt={`Promote to ${p}`} className="board-piece" />
                 </button>
               ))}
             </span>
@@ -321,14 +406,46 @@ export default function ChessBoard({
     }
   }
 
+  const dragPiece = dragRender ? display.get(dragRender.from as Square) : null;
+  const dragPieceSrc = dragPiece ? asset(`pieces/${pieceSet}/${dragPiece.color}${dragPiece.type.toUpperCase()}.svg`) : null;
+  const effectPos = moveEffect ? screenPos(moveEffect.square, orientation) : null;
+
   return (
     <div
-      className={`board-shell ${className}`}
-      style={{ ['--board-light' as string]: theme.light, ['--board-dark' as string]: theme.dark, touchAction: 'manipulation' }}
+      ref={shellRef}
+      className={`board-shell ${dragRender ? 'is-dragging' : ''} ${className}`}
+      style={{ ['--board-light' as string]: theme.light, ['--board-dark' as string]: theme.dark }}
       role="grid"
       aria-label="Chess board"
     >
       {squares}
+      {dragPieceSrc && dragRender && (
+        <img
+          className="board-drag-ghost"
+          src={dragPieceSrc}
+          alt=""
+          draggable={false}
+          style={{ left: dragRender.x, top: dragRender.y, width: dragRender.size, height: dragRender.size }}
+        />
+      )}
+      {moveEffect && effectPos && (
+        <div
+          key={moveEffect.key}
+          className={`board-effect ${moveEffect.kind === 'brilliant' ? 'board-effect-brilliant' : 'board-effect-great'}`}
+          style={{ left: `${effectPos.col * 12.5}%`, top: `${effectPos.row * 12.5}%` }}
+          aria-hidden="true"
+        >
+          <span className="board-effect-ring" />
+          {SPARKLES.map((s, i) => (
+            <span
+              key={i}
+              className="board-effect-spark"
+              style={{ ['--sx' as string]: `${s.sx}px`, ['--sy' as string]: `${s.sy}px`, animationDelay: `${s.delay}s` }}
+            />
+          ))}
+          <span className="board-effect-badge">{moveEffect.kind === 'brilliant' ? 'Brilliant!!' : 'Great!'}</span>
+        </div>
+      )}
       {arrowList.length > 0 && (
         <svg className="board-arrow-layer" viewBox="0 0 8 8" aria-hidden="true">
           <defs>

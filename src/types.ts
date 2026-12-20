@@ -36,6 +36,8 @@ export interface UserProfile {
   displayName: string;
   avatarUrl: string | null;
   avatarColor: string;
+  /** Optional shop profile icon glyph (emoji or chess symbol). */
+  avatarGlyph?: string | null;
   coverUrl: string | null;
   bio: string;
   country: string;
@@ -463,9 +465,21 @@ export interface AdminAudit {
   createdAt: string;
 }
 
+export interface Wallet {
+  gold: number;
+  diamonds: number;
+  /** Purchased shop item ids. */
+  owned: string[];
+  /** Shop item ids waiting in the cart. */
+  cart: string[];
+  /** missionId -> YYYY-MM-DD of the last claim. */
+  missionClaims: Record<string, string>;
+}
+
 export interface DB {
   version: number;
   users: UserProfile[];
+  wallets: Record<string, Wallet>;
   preferences: Record<string, Preferences>;
   ratings: Record<string, PlayerRatings>;
   games: GameRecord[];

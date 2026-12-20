@@ -93,7 +93,7 @@ export function LeaderboardsPage() {
 /* ------------------------------ Friends ------------------------------ */
 
 export function FriendsPage() {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const db = useDB();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -108,6 +108,8 @@ export function FriendsPage() {
   const outgoing = rels.filter((f) => f.status === 'pending' && f.requesterId === me.id);
   const blocked = db.blockedUsers.filter((b) => b.userId === me.id);
   const others = db.users.filter((u) => u.id !== me.id);
+  const q = query.trim().toLowerCase().replace(/^@/, '');
+  const matches = q ? db.users.filter((u) => u.id !== me.id && u.id !== 'guest' && u.username.toLowerCase().includes(q)).slice(0, 8) : [];
 
   function relation(u: UserProfile) {
     return rels.find((f) => (f.requesterId === me.id && f.addresseeId === u.id) || (f.requesterId === u.id && f.addresseeId === me.id));
@@ -147,6 +149,10 @@ export function FriendsPage() {
   }
 
   function challenge(u: UserProfile) {
+    if (isGuest) {
+      navigate('/sign-in');
+      return;
+    }
     const code = roomCode();
     const tcId = db.preferences[me.id]?.defaultTimeControl ?? '10+0';
     mutateDB((draft) => {
@@ -173,11 +179,31 @@ export function FriendsPage() {
         <div className="flex flex-col gap-5 min-w-0">
           <section className="card card-pad">
             <h2 className="text-[17px] font-extrabold tracking-tight">Add a friend</h2>
-            <p className="text-[12.5px] text-muted mt-1">Enter the exact username of another local account.</p>
-            <form onSubmit={(e) => { e.preventDefault(); const u = db.users.find((x) => x.username.toLowerCase() === query.trim().toLowerCase().replace(/^@/, '') && x.id !== me.id); if (!u) { setNotice('No local account has that username. Check the spelling or pick a player from the list on the right.'); return; } sendRequest(u); setQuery(''); }} className="flex flex-wrap gap-2 mt-3">
-              <div className="relative flex-1 min-w-[200px]"><Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input className="input pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Username, e.g. alex_99" aria-label="Username" /></div>
-              <button type="submit" className="btn btn-primary" disabled={!query.trim()}><UserPlus size={15} /> Send request</button>
-            </form>
+            <p className="text-[12.5px] text-muted mt-1">Search registered usernames and send a friend request.</p>
+            <div className="relative mt-3"><Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input className="input pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search username, e.g. alex" aria-label="Search username" /></div>
+            {q && (
+              <div className="mt-3 flex flex-col divide-y divide-line rounded-xl border border-line overflow-hidden">
+                {matches.length === 0 && <div className="px-3.5 py-3 text-[12.5px] text-muted">No registered username matches “{query.trim()}”. Check the spelling.</div>}
+                {matches.map((u) => {
+                  const rel = relation(u);
+                  return (
+                    <div key={u.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                      <Avatar name={u.displayName} src={u.avatarUrl} color={u.avatarColor} glyph={u.avatarGlyph} size={34} />
+                      <div className="min-w-0 flex-1"><div className="font-bold text-[13px] truncate">{u.displayName}</div><div className="text-[11.5px] text-muted truncate">@{u.username}</div></div>
+                      {!rel || rel.status === 'declined' ? (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => { sendRequest(u); setQuery(''); }}><UserPlus size={13} /> Add</button>
+                      ) : rel.status === 'accepted' ? (
+                        <span className="badge badge-brand">Friends</span>
+                      ) : rel.requesterId === me.id ? (
+                        <span className="badge">Request sent</span>
+                      ) : (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => respond(rel.id, true, u.id)}>Accept</button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {incoming.length > 0 && (
@@ -210,7 +236,7 @@ export function FriendsPage() {
                   return (
                     <article key={f.id} className="card card-pad flex flex-col gap-3">
                       <div className="flex items-center gap-3">
-                        <Link to={`/profile/${other.username}`} className="flex-none"><Avatar name={other.displayName} src={other.avatarUrl} color={other.avatarColor} size={42} /></Link>
+                        <Link to={`/profile/${other.username}`} className="flex-none"><Avatar name={other.displayName} src={other.avatarUrl} color={other.avatarColor} glyph={other.avatarGlyph} size={42} /></Link>
                         <Link to={`/profile/${other.username}`} className="min-w-0 flex-1 group"><div className="font-extrabold text-[14px] truncate group-hover:text-brandink transition-colors">{other.displayName}{other.title ? <span className="badge badge-gold ml-1.5 !text-[10px]">{other.title}</span> : null}</div><div className="text-[11.5px] text-muted truncate">@{other.username} · friends since {formatDate(f.createdAt)}</div></Link>
                         {isBlocked && <span className="badge"><ShieldAlert size={10} /> Blocked</span>}
                       </div>

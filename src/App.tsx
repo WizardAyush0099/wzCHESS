@@ -14,6 +14,7 @@ const AuthPages = {
   Onboarding: lazy(() => import('./pages/AuthPages').then((m) => ({ default: m.OnboardingPage }))),
 };
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const GamePage = lazy(() => import('./pages/GamePage'));
 const PlayPages = {
   Hub: lazy(() => import('./pages/PlayPages').then((m) => ({ default: m.PlayHubPage }))),
   Computer: lazy(() => import('./pages/PlayPages').then((m) => ({ default: m.PlayComputerPage }))),
@@ -133,6 +134,7 @@ function AppRoutes() {
         <Route path="/play" element={<PlayPages.Hub />} />
         <Route path="/play/online" element={<Online.Lobby />} />
         <Route path="/play/online/room/:code" element={<Online.Room />} />
+        <Route path="/game" element={<GamePage />} />
         <Route path="/play/computer" element={<PlayPages.Computer />} />
         <Route path="/play/local" element={<PlayPages.Local />} />
         <Route path="/play/bots" element={<PlayPages.Bots />} />

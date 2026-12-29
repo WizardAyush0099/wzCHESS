@@ -134,8 +134,6 @@ export function OnlinePage() {
     navigate(`/play/online/room/${code}?join=1&name=${encodeURIComponent(name)}`);
   }
 
-  const inviteUrl = `${window.location.origin}/play/online?room=`;
-
   if (isGuest) {
     return (
       <div className="page max-w-[560px]">
@@ -149,20 +147,20 @@ export function OnlinePage() {
   }
 
   return (
-    <div className="page">
-      <PageHeader eyebrow="Play Online" title="Play a real person." subtitle="Private rooms are live right now between two tabs in this browser. Real internet matchmaking, server-authoritative clocks and rated online games need the Supabase backend switched on." />
+    <div className="page max-w-[760px]">
+      <PageHeader eyebrow="Play Online" title="Play a friend." subtitle="Create a private room, share the code, and play with in-game chat." />
 
       {!supabaseConfigured ? (
         <Notice tone="warn" icon={<Info size={16} />}>
-          <strong>Local preview mode — not internet multiplayer.</strong> No Supabase credentials are configured, so quick matchmaking and rated online play are disabled. Nothing here fakes an opponent. Private rooms use a direct browser channel (BroadcastChannel) and work only in two tabs of this same browser on this device. Both tabs share this browser’s login, so the second tab joins as a guest with its own display name.
+          Private rooms work between two tabs of this browser on this device. Internet matchmaking needs the Supabase backend.
         </Notice>
       ) : (
         <Notice tone="info" icon={<Info size={16} />}>
-          <strong>Supabase keys detected.</strong> Database schema and RLS policies are included in <code className="font-mono text-[11.5px]">supabase/schema.sql</code>, but the server-authoritative move/clock service is not deployed in this build. Quick matchmaking and rated games remain disabled until that service is running. Local preview rooms work now.
+          Local preview rooms work now. Internet matchmaking is not live yet.
         </Notice>
       )}
 
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
+      <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-5">
           <section className="card card-pad">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -176,9 +174,6 @@ export function OnlinePage() {
               <Field label="Time control"><select className="select" value={tcId} onChange={(e) => setTcId(e.target.value)}>{TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{timeControlTitle(t)}</option>)}</select></Field>
               <button type="button" className="btn btn-primary btn-lg" onClick={createRoom}><Link2 size={16} /> Create room</button>
             </div>
-            <div className="mt-4 rounded-xl bg-surface2 border border-line px-4 py-3 text-[12.5px] text-muted leading-relaxed">
-              <b className="text-ink">How local rooms work:</b> the host tab validates every move, runs the clocks and updates the result. Keep the host tab open. If the guest refreshes, they reconnect automatically. If the host closes the tab, the room ends. Games are saved to the host’s archive and are unrated.
-            </div>
           </section>
 
           <section className="card card-pad">
@@ -191,26 +186,6 @@ export function OnlinePage() {
               <Field label="Your display name"><input className="input" value={joinName} onChange={(e) => setJoinName(e.target.value)} maxLength={24} placeholder="Guest player" /></Field>
               <button type="submit" className="btn btn-secondary btn-lg" disabled={joinCode.length < 4}>Join room <Play size={15} /></button>
             </form>
-          </section>
-
-          <section className="card card-pad">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3.5">
-                <span className="w-11 h-11 rounded-2xl bg-surface2 text-inksoft grid place-items-center flex-none"><Globe2 size={21} /></span>
-                <div><h2 className="text-[18px] font-extrabold tracking-tight">Quick matchmaking</h2><p className="text-[13px] text-muted mt-1 max-w-[56ch]">Find a random opponent near your rating with a chosen time control and rating range. This is deliberately disabled until server-authoritative matchmaking exists — wzChess will not fake an online queue.</p></div>
-              </div>
-              <span className="badge"><ShieldAlert size={11} /> Requires backend</span>
-            </div>
-            <div className="mt-4 grid sm:grid-cols-3 gap-2.5 opacity-60 pointer-events-none select-none" aria-disabled="true">
-              <div className="rounded-xl border border-line px-3.5 py-3"><div className="label">Time control</div><div className="font-bold text-[13px]">{timeControlTitle(getTimeControl(tcId))}</div></div>
-              <div className="rounded-xl border border-line px-3.5 py-3"><div className="label">Rating range</div><div className="font-bold text-[13px]">±200 · unrated available</div></div>
-              <div className="rounded-xl border border-line px-3.5 py-3"><div className="label">Region</div><div className="font-bold text-[13px]">Automatic</div></div>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" className="btn btn-secondary" disabled title="Needs the Supabase matchmaking service"><Swords size={15} /> Quick match (unavailable)</button>
-              <Link to="/play/computer" className="btn btn-ghost">Play the computer instead</Link>
-              <Link to="/play/bots" className="btn btn-ghost">Try Bot Arena</Link>
-            </div>
           </section>
 
           {friends.length > 0 && (
@@ -230,25 +205,6 @@ export function OnlinePage() {
           )}
         </div>
 
-        <aside className="flex flex-col gap-4">
-          <div className="card card-pad">
-            <div className="section-title mb-3">Rating categories</div>
-            <div className="flex flex-col gap-2.5 text-[13px]">
-              {['Bullet', 'Blitz', 'Rapid', 'Classical', 'Daily'].map((c) => (
-                <div key={c} className="flex items-center justify-between"><span className="text-inksoft font-semibold">{c}</span><span className="badge">Unrated</span></div>
-              ))}
-            </div>
-            <div className="divider my-4" />
-            <p className="text-[12px] text-muted leading-relaxed">Online ratings start at 1200 with a provisional period when rated server play is enabled. Bot, computer and local-room games never change these ratings.</p>
-          </div>
-          <div className="card card-pad">
-            <div className="flex items-center gap-2.5 mb-2"><span className="w-8 h-8 rounded-xl bg-surface2 grid place-items-center"><Link2 size={15} /></span></div>
-            <div className="font-extrabold text-[13.5px]">Invite link format</div>
-            <div className="mt-2 rounded-lg bg-surface2 border border-line px-3 py-2 font-mono text-[11.5px] text-muted break-all">{inviteUrl}ABCDEF</div>
-            <button type="button" className="btn btn-secondary btn-sm w-full mt-3" onClick={() => { copyText(inviteUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>{copied ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy link prefix</>}</button>
-            <p className="text-[11.5px] text-muted mt-2.5 leading-relaxed">The full link is generated on the next screen once a room code exists. It opens as a guest in a second tab of this browser.</p>
-          </div>
-        </aside>
       </div>
     </div>
   );

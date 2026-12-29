@@ -56,7 +56,7 @@ export function LandingPage() {
               </div>
               <div className="mt-6 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted">
                 <span className="inline-flex items-center gap-1.5"><Check size={14} className="text-brand" /> No credit card</span>
-                <span className="inline-flex items-center gap-1.5"><Check size={14} className="text-brand" /> Unrated practice games</span>
+                <span className="inline-flex items-center gap-1.5"><Check size={14} className="text-brand" /> Rated games from 800 Elo</span>
                 <span className="inline-flex items-center gap-1.5"><Check size={14} className="text-brand" /> Your data stays yours</span>
               </div>
             </div>

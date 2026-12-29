@@ -16,6 +16,13 @@ export interface BoardMoveEffect {
   key: number | string;
 }
 
+export interface BoardSquareBadge {
+  square: string;
+  symbol: string;
+  color: string;
+  background?: string;
+}
+
 export interface ChessBoardProps {
   fen: string;
   orientation?: 'white' | 'black';
@@ -38,6 +45,8 @@ export interface ChessBoardProps {
   animate?: boolean;
   /** Special animation on a square for a brilliant or great move. */
   moveEffect?: BoardMoveEffect | null;
+  /** Classification logo (!!, ?, ??, ★ …) shown on the moved piece. */
+  squareBadge?: BoardSquareBadge | null;
   className?: string;
 }
 
@@ -86,6 +95,7 @@ export default function ChessBoard({
   boardTheme = 'wz-green',
   animate = true,
   moveEffect = null,
+  squareBadge = null,
   className = '',
 }: ChessBoardProps) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -309,6 +319,7 @@ export default function ChessBoard({
       const isPremove = premove && (premove.from === sq || premove.to === sq);
       const controllable = piece ? canControl(piece.color) : false;
       const isPromoSquare = pendingPromotion?.to === sq;
+      const badge = squareBadge && squareBadge.square === sq ? squareBadge : null;
       const pieceSrc = piece ? asset(`pieces/${pieceSet}/${piece.color}${piece.type.toUpperCase()}.svg`) : null;
 
       // Slide the moved piece from its old square to the new square.
@@ -363,6 +374,7 @@ export default function ChessBoard({
           )}
           {isTarget && showLegalMoves && !isCaptureTarget && <span className="move-dot" />}
           {isTarget && showLegalMoves && isCaptureTarget && <span className="capture-ring" />}
+          {badge && <span className="board-badge-tint" style={{ background: badge.background ?? 'transparent' }} aria-hidden="true" />}
           {pieceSrc && (
             <img
               key={slideKey || undefined}
@@ -372,6 +384,9 @@ export default function ChessBoard({
               draggable={false}
               style={slideStyle}
             />
+          )}
+          {badge && (
+            <span className="board-badge" style={{ background: badge.color }} aria-hidden="true">{badge.symbol}</span>
           )}
           {isPromoSquare && (
             <span

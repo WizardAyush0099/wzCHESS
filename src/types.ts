@@ -542,7 +542,16 @@ export interface BotProfile {
   intro: string[];
   reactions: {
     start: string[];
+    /** Bot reaction when the player makes a big error. */
     userBlunder: string[];
+    /** Bot reaction when the player captures a bot piece. */
+    userCapture: string[];
+    /** Bot reaction when the player gives check. */
+    userCheck: string[];
+    /** Bot reaction when the player finds a strong move. */
+    userGreat: string[];
+    /** General mid-game banter and comments. */
+    chatter: string[];
     botBlunder: string[];
     botCheck: string[];
     botCapture: string[];

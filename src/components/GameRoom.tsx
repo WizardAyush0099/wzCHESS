@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeftRight, Bot, Clock3, Flag, Handshake, Lightbulb, Loader2, Play, RefreshCw, RotateCcw, Undo2, WifiOff,
+  AlertTriangle, ArrowLeftRight, Bot, Clock3, Flag, Handshake, Lightbulb, Loader2, Play, RefreshCw, RotateCcw, Undo2, WifiOff,
 } from 'lucide-react';
 import type { BotProfile, Color, GameRecord, GameSource, MoveRecord, TimeControl } from '../types';
 import type { SkillPreset } from '../lib/engine';
@@ -20,6 +20,8 @@ import { DEFAULT_PREFERENCES } from '../lib/db';
 import { saveGameRecord } from '../lib/services';
 import { haptic, playSound } from '../lib/sounds';
 import { terminationLabel } from '../lib/stats';
+import { coachLine } from '../data/coachTalk';
+import { applyGameRating, categoryForTimeControl } from '../lib/ratings';
 
 export type VariantId = 'standard' | 'three-check' | 'king-of-the-hill';
 
@@ -44,6 +46,16 @@ export interface GameRoomConfig {
   contextLabel?: string;
   backTo?: string;
   backLabel?: string;
+  /** Coach/game id used for coaching lines during play. */
+  coachId?: string;
+  /** No takeback limit (coach and legend games). */
+  unlimitedUndo?: boolean;
+  /** Coach pauses after a blunder and offers a takeback. */
+  blunderTakeback?: boolean;
+  /** Estimated opponent rating used for the Elo update. */
+  opponentElo?: number;
+  /** Rated game: updates the player's rating for the time-control category. */
+  rated?: boolean;
 }
 
 interface EndState {
@@ -52,6 +64,13 @@ interface EndState {
   result: 'win' | 'loss' | 'draw';
   gameId: string | null;
   accuracyText?: string;
+  ratingText?: string;
+}
+
+function parseElo(label?: string | null): number | null {
+  if (!label) return null;
+  const n = Number(label.replace(/[^0-9]/g, '').slice(0, 4));
+  return Number.isFinite(n) && n >= 400 ? n : null;
 }
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
@@ -175,11 +194,17 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
   const [confirmDraw, setConfirmDraw] = useState(false);
   const [drawPending, setDrawPending] = useState(false);
   const [premove, setPremove] = useState<{ from: string; to: string } | null>(null);
-  const [takebacksLeft, setTakebacksLeft] = useState(3);
+  const unlimitedUndo = Boolean(config.unlimitedUndo || config.blunderTakeback);
+  const [takebacksLeft, setTakebacksLeft] = useState(unlimitedUndo ? Infinity : 3);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [blunderOffer, setBlunderOffer] = useState<{ san: string; chosen: string } | null>(null);
 
   const gameOverRef = useRef(false);
   const premoveRef = useRef<{ from: string; to: string; promotion?: string } | null>(null);
+  const lastBotLineRef = useRef('');
+  /** Eval in bot perspective, measured right after the coach bot has moved. */
+  const userEvalRef = useRef<number | null>(null);
+  const userEvalRunRef = useRef(0);
   const startedAtRef = useRef(Date.now());
   const timesRef = useRef<Record<number, number>>({});
   const lastMoveAtRef = useRef(Date.now());
@@ -211,13 +236,57 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
   const opponentColor = other(myColor);
   const engineProfile = config.bot?.engine ?? (config.skill ? { skill: config.skill.skill, depth: config.skill.depth, movetime: config.skill.movetime, randomness: 0, aggression: 0.4 } : null);
 
-  const floorSec = config.timeControl.initialSeconds ?? 300;
-  const sidebarHint = config.openingMoves?.length ? 'Opening practice' : config.variant !== 'standard' ? 'Variant rules active' : timed ? 'Unrated · clocks active' : 'Unrated · no clock';
+  const ratedGame = config.rated !== false && config.variant === 'standard' && config.mode !== 'local' && config.mode !== 'variant';
+  const sidebarHint = config.openingMoves?.length ? 'Opening practice' : config.variant !== 'standard' ? 'Variant rules active' : ratedGame ? (timed ? 'Rated · clocks active' : 'Rated · no clock') : timed ? 'Clocks active' : 'No clock';
+  void 0;
 
   function playMoveSound(m: Move) {
     const kind = m.san.includes('#') ? 'end' : m.san.includes('+') ? 'check' : m.isKingsideCastle?.() || m.isQueensideCastle?.() ? 'castle' : m.captured ? 'capture' : 'move';
     playSound(kind, prefs.soundEnabled, prefs.soundVolume);
     haptic(12, prefs.haptic);
+  }
+
+  /** Show a new bot line, avoiding an immediate repeat. */
+  function botSay(lines: string[] | undefined) {
+    if (!config.bot || !lines?.length) return;
+    let line = pickLine(lines);
+    if (lines.length > 1 && line === lastBotLineRef.current) line = pickLine(lines);
+    lastBotLineRef.current = line;
+    setBotLine(line);
+  }
+
+  /** Execute the engine's chosen move and let the bot or coach talk about it. */
+  function playEngineChoice(chosen: string, botScore: number) {
+    if (gameOverRef.current) return;
+    const beforeCount = verboseMoves(gameRef.current).length;
+    const ok = applyMove(chosen.slice(0, 2), chosen.slice(2, 4), chosen[4] || undefined, { timeSpentMs: 0 });
+    setThinking(false);
+    if (!ok || !config.bot) return;
+    const r = config.bot.reactions;
+    const after = verboseMoves(gameRef.current);
+    const played = after[beforeCount];
+    if (played) {
+      if (played.san.includes('+')) botSay(r.botCheck);
+      else if (played.captured) botSay(r.botCapture);
+      else if (Math.random() < 0.35) botSay(r.chatter);
+    }
+    void botScore;
+    // Measure the position after the bot's move so the next player move can be judged.
+    if (config.blunderTakeback && !gameOverRef.current) {
+      const afterFen = gameRef.current?.fen();
+      const engine = engineRef.current;
+      if (afterFen && engine) {
+        const runId = ++userEvalRunRef.current;
+        engine.analyze(afterFen, { depth: 10, movetime: 240, skill: 20, multiPV: 1 }).then((r2) => {
+          if (runId !== userEvalRunRef.current || gameOverRef.current) return;
+          if (gameRef.current?.fen() !== afterFen) return;
+          const t = r2.lines[0];
+          if (!t) return;
+          const userScore = t.scoreMate !== null ? Math.sign(t.scoreMate) * (1000 + Math.abs(t.scoreMate) * 100) : t.scoreCp ?? 0;
+          userEvalRef.current = -userScore; // stored from the bot's perspective
+        }).catch(() => undefined);
+      }
+    }
   }
 
   const settleClockForMove = useCallback((mover: Color) => {
@@ -264,7 +333,13 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
     const gg = gameRef.current as Chess;
 
     let gameId: string | null = null;
+    let ratingText: string | undefined;
     const shouldSave = config.save !== false && Boolean(user);
+    if (shouldSave && user && ratedGame) {
+      const oppElo = config.opponentElo ?? parseElo(config.bot?.estimatedElo) ?? 1200;
+      const rr = applyGameRating(user.id, categoryForTimeControl(config.timeControl), result, oppElo);
+      ratingText = `${rr.before} ${rr.delta >= 0 ? '+' : '−'} ${Math.abs(rr.delta)} = ${rr.after}`;
+    }
     if (shouldSave && user) {
       gameId = uid('g');
       const records = replayRecords(config.baseFen ?? START_FEN, gg, timesRef.current);
@@ -289,7 +364,7 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
         opponentName: config.opponentName, opponentAvatar: config.opponentAvatar ?? null, opponentUserId: config.opponentUserId ?? null,
         playerColor: myColor, playerName: config.playerName, whiteName, blackName, playerRating: null, opponentRating: null,
         result, reason, pgn: gg.pgn(), startFen: config.baseFen ?? START_FEN, finalFen: gg.fen(), moves: records,
-        timeControl: config.timeControl, rated: false, durationMs: Date.now() - startedAtRef.current, createdAt: new Date().toISOString(),
+        timeControl: config.timeControl, rated: ratedGame, durationMs: Date.now() - startedAtRef.current, createdAt: new Date().toISOString(),
         openingName: opening?.name ?? null, openingEco: opening?.eco ?? null, accuracy: null, reviewed: false,
       };
       saveGameRecord(rec);
@@ -299,7 +374,7 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
       const end = result === 'draw' ? config.bot.reactions.endDraw : result === 'loss' ? config.bot.reactions.endWin : config.bot.reactions.endLoss;
       setBotLine(pickLine(end));
     }
-    setEndState({ winner, reason, result, gameId });
+    setEndState({ winner, reason, result, gameId, ratingText });
     playSound('end', prefs.soundEnabled, prefs.soundVolume);
 
     if (gameId && prefs.autoReview && config.variant === 'standard') {
@@ -338,12 +413,18 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
     if (gg.isGameOver()) {
       finishGame(gg.isCheckmate() ? other(gg.turn() as Color) : null, gg.isCheckmate() ? 'checkmate' : 'draw');
     }
+    // The bot comments directly on the player's move: checks and captures first.
+    if (config.bot && m.color === myColor) {
+      const r = config.bot.reactions;
+      if (m.san.includes('+')) botSay(r.userCheck);
+      else if (m.captured) botSay(r.userCapture);
+    }
     return true;
   }
 
   function handleBoardMove(from: string, to: string, promotion?: string): boolean {
     const gg = gameRef.current;
-    if (!gg || gameOverRef.current) return false;
+    if (!gg || gameOverRef.current || blunderOffer) return false;
     if (isEngineMode && gg.turn() !== myColor) {
       if (!prefs.premoves) return false;
       premoveRef.current = { from, to, promotion };
@@ -400,26 +481,30 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
         setThinking(false);
         return;
       }
+      const top = res.lines[0];
+      const botScore = top ? (top.scoreMate !== null ? Math.sign(top.scoreMate) * (1000 + Math.abs(top.scoreMate) * 100) : top.scoreCp ?? 0) : 0;
+      // Coach mode: judge the player's last move and offer a takeback on a blunder.
+      if (config.blunderTakeback && config.bot) {
+        const hist = verboseMoves(gameRef.current);
+        const last = hist[hist.length - 1];
+        const base = userEvalRef.current;
+        userEvalRef.current = null;
+        const delta = base === null ? 0 : botScore - base;
+        if (last && last.color === myColor && base !== null && delta >= 200) {
+          const coachId = config.coachId ?? (config.bot.id.startsWith('coach-') ? config.bot.id.slice(6) : 'review');
+          lastBotLineRef.current = coachLine(coachId, 'blunder', hist.length);
+          setBotLine(lastBotLineRef.current);
+          setBlunderOffer({ san: last.san, chosen });
+          setThinking(false);
+          return;
+        }
+        if (base !== null && delta <= -120) botSay(config.bot.reactions.userGreat);
+      }
       const delay = Math.max(0, 320 - (performance.now() - started));
       window.setTimeout(() => {
         if (cancelled || gameOverRef.current) return;
         if (gameRef.current?.fen() !== expectedFen) return;
-        const beforeCount = verboseMoves(gameRef.current).length;
-        const ok = applyMove(chosen.slice(0, 2), chosen.slice(2, 4), chosen[4] || undefined, { timeSpentMs: 0 });
-        setThinking(false);
-        if (ok && config.bot) {
-          const after = verboseMoves(gameRef.current);
-          const played = after[beforeCount];
-          const top = res.lines[0];
-          const botScore = top ? (top.scoreMate !== null ? (top.scoreMate >= 0 ? 1 : -1) * (1000 + Math.abs(top.scoreMate) * 100) : top.scoreCp ?? 0) : 0;
-          if (played) {
-            if (played.san.includes('+')) setBotLine(pickLine(config.bot.reactions.botCheck));
-            else if (played.captured) setBotLine(pickLine(config.bot.reactions.botCapture));
-            else if (botScore >= 350) setBotLine(pickLine(Math.random() < 0.45 ? config.bot.reactions.userBlunder : config.bot.reactions.winning));
-            else if (botScore <= -250) setBotLine(pickLine(config.bot.reactions.losing));
-            else if (Math.random() < 0.3) setBotLine(pickLine(config.bot.reactions.start));
-          }
-        }
+        playEngineChoice(chosen, botScore);
       }, delay);
     }).catch((err: Error) => {
       if (cancelled) return;
@@ -457,6 +542,10 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
     startedAtRef.current = Date.now();
     timesRef.current = {};
     premoveRef.current = null;
+    lastBotLineRef.current = '';
+    userEvalRef.current = null;
+    userEvalRunRef.current += 1;
+    setBlunderOffer(null);
     setPremove(null);
     setMyColor(nextColor);
     setOrientation(nextColor === 'b' ? 'black' : 'white');
@@ -540,13 +629,19 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
 
   function takeback() {
     const gg = gameRef.current;
-    if (!gg || gameOverRef.current || thinking || takebacksLeft <= 0) return;
+    if (!gg || gameOverRef.current) return;
+    if (!unlimitedUndo && (thinking || takebacksLeft <= 0)) return;
     const before = gg.history().length;
     if (before === 0) return;
     if (isEngineMode) {
-      if (before < 2) return;
-      gg.undo();
-      gg.undo();
+      // Undo the bot's reply too when it is already on the board; otherwise just the player move.
+      if (gg.turn() === myColor) {
+        if (before < 2) return;
+        gg.undo();
+        gg.undo();
+      } else {
+        gg.undo();
+      }
     } else {
       gg.undo();
     }
@@ -561,8 +656,39 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
     setFen(gg.fen());
     setHint(null);
     setStatusNote(null);
-    setTakebacksLeft((n) => n - 1);
+    setThinking(false);
+    setBlunderOffer(null);
+    userEvalRef.current = null;
+    userEvalRunRef.current += 1;
+    if (!unlimitedUndo) setTakebacksLeft((n) => n - 1);
     lastMoveAtRef.current = performance.now();
+  }
+
+  function undoBlunder() {
+    const offer = blunderOffer;
+    if (!offer) return;
+    const gg = gameRef.current;
+    if (!gg) return;
+    setBlunderOffer(null);
+    gg.undo();
+    clockRef.current.active = gg.turn() as Color;
+    clockRef.current.last = performance.now();
+    setFen(gg.fen());
+    setThinking(false);
+    setHint(null);
+    userEvalRef.current = null;
+    userEvalRunRef.current += 1;
+    setStatusNote('Move taken back. Look at the position again and try a different move.');
+    lastMoveAtRef.current = performance.now();
+  }
+
+  function continueAfterBlunder() {
+    const offer = blunderOffer;
+    if (!offer) return;
+    setBlunderOffer(null);
+    setThinking(true);
+    setStatusNote(null);
+    playEngineChoice(offer.chosen, 0);
   }
 
   function confirmResignation() {
@@ -572,16 +698,13 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
   }
 
   const engineNotReady = isEngineMode && (engineStatus === 'loading' || engineStatus === 'idle') && !engineError;
-  const evEval = hint ? null : null;
-  const showReviewButton = endState?.gameId && endState.reason !== 'checkmate' ? true : Boolean(endState?.gameId);
-
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
-      <div className="min-w-0 w-full max-w-[760px] mx-auto xl:mx-0">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+      <div className="min-w-0 w-full max-w-[760px] mx-auto">
         <div className="flex flex-col gap-2.5">
           <PlayerStrip
             name={orientation === 'white' ? blackName : whiteName}
-            subtitle={orientation === 'white' ? (isEngineMode ? 'Stockfish · unrated' : 'Black') : (isEngineMode ? 'Stockfish · unrated' : 'White')}
+            subtitle={orientation === 'white' ? (isEngineMode ? `${config.opponentName} · ${config.bot?.estimatedElo ?? ''}`.trim() : 'Black') : (isEngineMode ? `${config.opponentName} · ${config.bot?.estimatedElo ?? ''}`.trim() : 'White')}
             avatarSrc={orientation === 'white' ? (opponentColor === myColor ? undefined : config.opponentAvatar) : undefined}
             emoji={orientation === 'white' ? (myColor === 'w' ? undefined : config.opponentEmoji) : (myColor === 'b' ? undefined : config.opponentEmoji)}
             color={orientation === 'white' ? 'b' : 'w'}
@@ -594,12 +717,12 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
             timed={timed}
             isEngine={isEngineMode && (orientation === 'white' ? opponentColor === 'b' : opponentColor === 'w')}
           />
-          <div className="relative">
+          <div className="relative w-full mx-auto max-w-[min(100%,calc(100dvh-240px))]">
             <ChessBoard
               fen={fen}
               orientation={orientation}
               onMove={handleBoardMove}
-              movableColor={isEngineMode ? myColor : 'both'}
+              movableColor={blunderOffer ? 'none' : isEngineMode ? myColor : 'both'}
               legalFen={isEngineMode && !isMyTurn && prefs.premoves && !endState && !g.inCheck() ? fenWithTurn(fen, myColor) : undefined}
               lastMove={lastMove}
               hintMove={hint?.uci ?? null}
@@ -621,7 +744,7 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
           </div>
           <PlayerStrip
             name={orientation === 'white' ? whiteName : blackName}
-            subtitle={orientation === 'white' ? (isEngineMode && myColor === 'w' ? 'You · unrated' : 'White') : (isEngineMode && myColor === 'b' ? 'You · unrated' : 'Black')}
+            subtitle={orientation === 'white' ? (isEngineMode && myColor === 'w' ? 'You' : 'White') : (isEngineMode && myColor === 'b' ? 'You' : 'Black')}
             avatarSrc={orientation === 'white' ? (myColor === 'w' ? user?.avatarUrl : config.opponentAvatar) : (myColor === 'b' ? user?.avatarUrl : config.opponentAvatar)}
             emoji={orientation === 'white' ? (myColor === 'w' ? undefined : config.opponentEmoji) : (myColor === 'b' ? undefined : config.opponentEmoji)}
             color={orientation === 'white' ? 'w' : 'b'}
@@ -637,7 +760,7 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
         </div>
       </div>
 
-      <aside className="flex flex-col gap-3.5 min-w-0 w-full max-w-[760px] mx-auto xl:mx-0">
+      <aside className="flex flex-col gap-3.5 min-w-0 w-full max-w-[760px] mx-auto lg:mx-0">
         {engineError && (
           <Notice tone="warn" icon={<WifiOff size={16} />} action={<button type="button" className="btn btn-secondary btn-sm" onClick={() => { setEngineError(null); retryEngine(); }}><RefreshCw size={13} /> Retry</button>}>
             <strong>Engine problem.</strong> {engineError} You can still use the board, but engine moves and hints need Stockfish.
@@ -662,7 +785,18 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
                 <div className="text-[10.5px] text-muted font-bold uppercase tracking-wider">{spokenBot.title}</div>
               </div>
             </div>
-            <div className="chat-bubble bot">{botLine || pickLine(spokenBot.intro)}</div>
+            <div key={botLine} className="chat-bubble bot animate-fade-up">{botLine || pickLine(spokenBot.intro)}</div>
+          </div>
+        )}
+
+        {blunderOffer && (
+          <div className="panel p-4 border-danger/40 animate-fade-up">
+            <div className="flex items-center gap-2 font-extrabold text-[13.5px] text-danger"><AlertTriangle size={15} /> {blunderOffer.san} looks like a blunder</div>
+            <p className="text-[12.5px] text-inksoft mt-1.5 leading-relaxed">Take the move back and try again — takebacks are unlimited in coach games. Or keep the move and continue.</p>
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button type="button" className="btn btn-primary btn-sm" onClick={undoBlunder}><Undo2 size={13} /> Take back move</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={continueAfterBlunder}>Keep move</button>
+            </div>
           </div>
         )}
 
@@ -700,7 +834,7 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className="btn btn-secondary" onClick={requestHint} disabled={Boolean(endState) || hintPending || thinking || engineNotReady || Boolean(engineError)}><Lightbulb size={15} /> {hintPending ? 'Finding…' : 'Hint'}</button>
           <button type="button" className="btn btn-secondary" onClick={offerDraw} disabled={Boolean(endState) || drawPending || thinking}><Handshake size={15} /> {drawPending ? 'Offering…' : 'Offer draw'}</button>
-          <button type="button" className="btn btn-secondary" onClick={takeback} disabled={Boolean(endState) || thinking || takebacksLeft <= 0 || moves.length < (isEngineMode ? 2 : 1)} title="Take back your last move"><Undo2 size={15} /> Takeback ({takebacksLeft})</button>
+          <button type="button" className="btn btn-secondary" onClick={takeback} disabled={Boolean(endState) || Boolean(blunderOffer) || (!unlimitedUndo && (thinking || takebacksLeft <= 0)) || moves.length < 1} title="Take back your last move"><Undo2 size={15} /> Takeback ({unlimitedUndo ? '∞' : takebacksLeft})</button>
           <button type="button" className="btn btn-secondary" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}><ArrowLeftRight size={15} /> Flip board</button>
         </div>
         <button type="button" className="btn btn-danger w-full" onClick={() => setConfirmResign(true)} disabled={Boolean(endState)}><Flag size={15} /> Resign</button>
@@ -741,10 +875,12 @@ export default function GameRoom({ config }: { config: GameRoomConfig }) {
               </div>
             </div>
             {config.variant === 'standard' && !endState.gameId && <Notice tone="neutral">This game was not saved because no account is signed in.</Notice>}
-            {config.variant !== 'standard' && <Notice tone="neutral">Variant games are saved in your archive. Engine move-by-move review is available for standard chess only.</Notice>}
-            <div className="rounded-2xl bg-surface2 border border-line px-4 py-3 text-[13px] text-inksoft">
-              Every standard game is saved automatically. Full review, move classifications, brilliant moves and mistakes are always free and unlimited.
-            </div>
+            {endState.ratingText && (
+              <div className="rounded-xl bg-surface2 border border-line px-4 py-3 flex items-center justify-between text-[13px]">
+                <span className="text-muted font-semibold">Your rating</span>
+                <span className="font-mono font-bold">{endState.ratingText}</span>
+              </div>
+            )}
           </div>
         )}
       </Modal>

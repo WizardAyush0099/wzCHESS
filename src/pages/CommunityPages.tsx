@@ -42,15 +42,16 @@ export function LeaderboardsPage() {
     const r = db.ratings[u.id];
     const entry = r ? r[cat] : null;
     const games = cat === 'puzzle' ? db.puzzleAttempts.filter((a) => a.userId === u.id).length : db.games.filter((g) => g.userId === u.id && g.timeControl.category === cat).length;
-    return { u, rating: entry?.rating ?? null, peak: entry?.peak ?? null, games, rated: entry?.games ?? 0 };
-  }).filter((e) => e.rating !== null).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.rated - a.rated);
+    const base = cat === 'puzzle' ? 1200 : 800;
+    return { u, rating: entry?.rating ?? base, peak: entry?.peak ?? base, games, rated: entry?.games ?? 0 };
+  }).filter((e) => e.u.id !== 'guest').sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.rated - a.rated);
 
   const labels: Record<LBCategory, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', puzzle: 'Puzzles' };
-  const ratedOnlineUnavailable = cat !== 'puzzle' && entries.every((e) => e.games === 0);
+  const ratedOnlineUnavailable = cat !== 'puzzle' && entries.every((e) => e.rated === 0);
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Leaderboards" title="Who is on top?" subtitle="Puzzle ratings are real and update after every attempt. Chess ratings stay unrated until server-rated online play is enabled — practice games never change them." />
+      <PageHeader eyebrow="Leaderboards" title="Who is on top?" subtitle="Every account starts at 800 in chess and 1200 in puzzles. Ratings move after every rated game or puzzle." />
       <LocalModeNotice>Leaderboards list the local accounts stored in this browser. Global leaderboards need the Supabase backend.</LocalModeNotice>
 
       <div className="flex flex-wrap gap-1.5 mb-5">
@@ -59,11 +60,11 @@ export function LeaderboardsPage() {
 
       {entries.length === 0 ? (
         <div className="card card-pad">
-          <EmptyState icon={<Trophy size={22} />} title={cat === 'puzzle' ? 'No puzzle ratings yet' : `No ${labels[cat].toLowerCase()} ratings yet`} text={cat === 'puzzle' ? 'Every account starts with a provisional puzzle rating of 1200. Solve a puzzle to appear on the board.' : 'Chess ratings are intentionally “Unrated” until rated online games are served by the backend. Computer, Bot Arena and local games are practice and do not change ratings.'} action={<Link to={cat === 'puzzle' ? '/puzzles' : '/play/computer'} className="btn btn-primary btn-sm">{cat === 'puzzle' ? 'Solve a puzzle' : 'Play a practice game'}</Link>} />
+          <EmptyState icon={<Trophy size={22} />} title={cat === 'puzzle' ? 'No puzzle ratings yet' : `No ${labels[cat].toLowerCase()} ratings yet`} text={cat === 'puzzle' ? 'Every account starts with a puzzle rating of 1200. Solve a puzzle to appear on the board.' : 'Every account starts at 800. Play a rated game to appear on the board.'} action={<Link to={cat === 'puzzle' ? '/puzzles' : '/play/computer'} className="btn btn-primary btn-sm">{cat === 'puzzle' ? 'Solve a puzzle' : 'Play a game'}</Link>} />
         </div>
       ) : (
         <>
-          {ratedOnlineUnavailable && <Notice tone="info" icon={<Info size={16} />}>The accounts below have no rated {labels[cat].toLowerCase()} games yet. Local records kept for reference. Rated chess starts only when server-validated online games are enabled.</Notice>}
+          {ratedOnlineUnavailable && <Notice tone="info" icon={<Info size={16} />}>No one has finished a rated {labels[cat].toLowerCase()} game yet. Everyone starts at 800.</Notice>}
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[640px]">
@@ -83,7 +84,7 @@ export function LeaderboardsPage() {
               </table>
             </div>
           </div>
-          <p className="hint mt-3">{cat === 'puzzle' ? 'Puzzle ratings use an Elo-style update from real attempts. Provisional ratings move faster for the first 10 attempts.' : 'Chess rating categories start unrated. No numbers are invented for display.'}</p>
+          <p className="hint mt-3">{cat === 'puzzle' ? 'Puzzle ratings use an Elo-style update from real attempts. Provisional ratings move faster for the first 10 attempts.' : 'Chess ratings use an Elo-style update. New accounts move faster for the first 10 games.'}</p>
         </>
       )}
     </div>

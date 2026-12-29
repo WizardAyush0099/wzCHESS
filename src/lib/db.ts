@@ -51,17 +51,20 @@ export const DEFAULT_PREFERENCES: Preferences = {
   notifications: { ...DEFAULT_NOTIFICATION_PREFS },
 };
 
-function entry(rating: number | null = null): RatingEntry {
+/** New accounts start at 800 in every chess category, like a fresh chess.com account. */
+export const START_RATING = 800;
+
+function entry(rating: number = START_RATING): RatingEntry {
   return { rating, games: 0, peak: rating };
 }
 
 export function defaultRatings(): PlayerRatings {
   return {
-    bullet: entry(null),
-    blitz: entry(null),
-    rapid: entry(null),
-    classical: entry(null),
-    daily: entry(null),
+    bullet: entry(),
+    blitz: entry(),
+    rapid: entry(),
+    classical: entry(),
+    daily: entry(),
     puzzle: entry(1200),
     variants: {},
     history: [],

@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
-  ArrowLeft, ArrowRight, Bot, Check, ChevronDown, ChevronRight, Clock3, Crown, Dices, FlaskConical, Globe2, Info, Lock, Play, Plus,
-  Settings2, Shield, Swords, Target, Trash2, Trophy, Users, Wand2, Zap,
+  ArrowLeft, ArrowRight, Bot, Check, ChevronDown, ChevronRight, Clock3, Crown, Dices, FlaskConical, Globe2, GraduationCap, Info, Lock, Play, Plus,
+  Settings2, Shield, Smartphone, Swords, Target, Trash2, Trophy, Users, Wand2, Zap,
 } from 'lucide-react';
 import type { CustomBot, TimeControl } from '../types';
 import { useAuth } from '../lib/auth';
@@ -15,6 +15,7 @@ import { BOT_PROFILES, customBotToProfile, formatBotElo, pickLine } from '../dat
 import { OPENINGS, OPENING_BY_ID } from '../data/openings';
 import GameRoom, { type GameRoomConfig, type VariantId } from '../components/GameRoom';
 import ChessBoard from '../components/Board';
+import { launchGame } from '../lib/activeGame';
 import { Avatar, Field, Modal, Notice, PageHeader, Segmented, Toggle } from '../components/ui';
 
 /* ------------------------------ Play hub ------------------------------ */
@@ -33,7 +34,6 @@ export function PlayHubPage() {
   const defaultTc = prefs?.defaultTimeControl && TIME_CONTROLS.some((t) => t.id === prefs.defaultTimeControl) ? prefs.defaultTimeControl : '10+0';
   const [tcId, setTcId] = useState(defaultTc);
   const [expanded, setExpanded] = useState(false);
-  const [started, setStarted] = useState<{ config: GameRoomConfig; key: number } | null>(null);
   if (!user) return null;
 
   function startGame() {
@@ -42,14 +42,12 @@ export function PlayHubPage() {
     const preset = SKILL_LEVELS[3];
     const pref = prefs?.preferredColor ?? 'random';
     const myColor: 'w' | 'b' = pref === 'white' ? 'w' : pref === 'black' ? 'b' : Math.random() < 0.5 ? 'w' : 'b';
-    setStarted({
-      key: Date.now(),
-      config: {
-        mode: 'computer', variant: 'standard', skill: preset, playerColor: myColor, playerName: user.displayName,
-        opponentName: `Stockfish · ${preset.label.replace(/^Level \d+ · /, '')}`, opponentAvatar: null, timeControl: tc,
-        hintsDefault: false, save: true, contextLabel: `Quick Game · ${timeControlTitle(tc)}`, backTo: '/play', backLabel: 'New game',
-      },
+    launchGame({
+      mode: 'computer', variant: 'standard', skill: preset, playerColor: myColor, playerName: user.displayName,
+      opponentName: `Stockfish · ${preset.label.replace(/^Level \d+ · /, '')}`, opponentAvatar: null, timeControl: tc,
+      hintsDefault: false, save: true, rated: true, opponentElo: 1200, contextLabel: `Quick Game · ${timeControlTitle(tc)}`, backTo: '/play', backLabel: 'New game',
     });
+    navigate('/game');
   }
 
   function openOnline() {
@@ -60,38 +58,26 @@ export function PlayHubPage() {
     navigate('/play/online');
   }
 
-  if (started) {
-    return (
-      <div className="page">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStarted(null)}><ArrowLeft size={14} /> New game</button>
-          <div className="text-[12px] text-muted">Quick game · unrated · saved automatically</div>
-        </div>
-        <GameRoom key={started.key} config={started.config} />
-      </div>
-    );
-  }
-
   const rows = [
-    { label: 'Tournaments', emoji: '🏆', onClick: () => navigate('/tournaments') },
-    { label: 'Play a Friend', emoji: '👥', onClick: openOnline },
-    { label: 'Play Bots', emoji: '🤖', onClick: () => navigate('/play/bots') },
-    { label: 'Play Coach', emoji: '🧑‍🏫', onClick: () => navigate('/coaches') },
+    { label: 'Play Bots', icon: Bot, onClick: () => navigate('/play/bots') },
+    { label: 'Play Coach', icon: GraduationCap, onClick: () => navigate('/coaches') },
+    { label: 'Play a Friend', icon: Users, onClick: openOnline },
+    { label: 'Tournaments', icon: Trophy, onClick: () => navigate('/tournaments') },
   ];
   const extraRows = [
-    { label: 'Custom Game', emoji: '⚙️', onClick: () => navigate('/play/computer') },
-    { label: 'Play in Person', emoji: '📱', onClick: () => navigate('/play/local') },
+    { label: 'Custom Game', icon: Settings2, onClick: () => navigate('/play/computer') },
+    { label: 'Play in Person', icon: Smartphone, onClick: () => navigate('/play/local') },
   ];
-  const rowClass = 'w-full h-14 rounded-xl bg-surface2 border border-line hover:border-linestrong font-extrabold text-[18px] tracking-tight flex items-center justify-center gap-2.5 transition-colors';
+  const rowClass = 'w-full h-14 rounded-xl bg-surface2 border border-line hover:border-linestrong font-extrabold text-[17px] tracking-tight flex items-center justify-center gap-2.5 transition-colors';
 
   return (
     <div className="max-w-[440px] mx-auto flex flex-col gap-2.5 py-1">
       <div className="flex items-center gap-2 px-1 mb-2">
         <button type="button" className="btn btn-ghost btn-icon btn-sm -ml-1" onClick={() => navigate('/dashboard')} aria-label="Back to home"><ArrowLeft size={20} /></button>
-        <h1 className="text-[20px] font-extrabold tracking-tight flex items-center gap-2"><span aria-hidden="true">♟️</span> New Game</h1>
+        <h1 className="text-[20px] font-extrabold tracking-tight flex items-center gap-2"><Swords size={20} className="text-brand" /> New Game</h1>
       </div>
       <div className="relative">
-        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[20px] pointer-events-none" aria-hidden="true">⏱️</span>
+        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none" aria-hidden="true"><Clock3 size={19} /></span>
         <select aria-label="Time control" value={tcId} onChange={(e) => setTcId(e.target.value)} className="w-full h-14 rounded-xl bg-surface2 border border-line pl-12 pr-10 text-center appearance-none font-extrabold text-[19px] text-ink cursor-pointer focus:border-brand outline-none">
           {TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{playRowLabel(t)} · {t.category}</option>)}
         </select>
@@ -101,7 +87,7 @@ export function PlayHubPage() {
       <div className="h-1.5" />
       {rows.map((r) => (
         <button key={r.label} type="button" onClick={r.onClick} className={rowClass}>
-          <span aria-hidden="true" className="text-[20px] leading-none">{r.emoji}</span> {r.label}
+          <span className="w-8 h-8 rounded-lg bg-surface grid place-items-center text-brandink border border-line"><r.icon size={17} /></span> {r.label}
         </button>
       ))}
       <button type="button" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? 'Show fewer options' : 'Show more options'} aria-expanded={expanded} className="h-9 grid place-items-center text-muted hover:text-ink transition-colors">
@@ -109,7 +95,7 @@ export function PlayHubPage() {
       </button>
       {expanded && extraRows.map((r) => (
         <button key={r.label} type="button" onClick={r.onClick} className={rowClass}>
-          <span aria-hidden="true" className="text-[20px] leading-none">{r.emoji}</span> {r.label}
+          <span className="w-8 h-8 rounded-lg bg-surface grid place-items-center text-brandink border border-line"><r.icon size={17} /></span> {r.label}
         </button>
       ))}
     </div>
@@ -144,7 +130,7 @@ export function PlayComputerPage() {
   const [hints, setHints] = useState(true);
   const [adaptive, setAdaptive] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [started, setStarted] = useState<{ config: GameRoomConfig; key: number } | null>(null);
+  const navigate = useNavigate();
   if (!user) return null;
 
   const opening = OPENING_BY_ID[openingId];
@@ -161,21 +147,6 @@ export function PlayComputerPage() {
     }
   }, [positionType, fenInput]);
 
-  const previewColor: 'w' | 'b' = color === 'white' ? 'w' : color === 'black' ? 'b' : 'w';
-  const previewFen = useMemo(() => {
-    if (positionType === 'fen' && fenCheck.valid) return fenCheck.fen;
-    if (positionType === 'opening' && opening) {
-      try {
-        const c = new Chess(START_FEN);
-        for (const m of lineForColor(opening.moves, previewColor)) c.move(m);
-        return c.fen();
-      } catch {
-        return START_FEN;
-      }
-    }
-    return START_FEN;
-  }, [positionType, fenCheck, opening, previewColor]);
-
   function start() {
     if (!user) return;
     setError(null);
@@ -188,48 +159,29 @@ export function PlayComputerPage() {
     } else if (positionType === 'opening' && opening) {
       openingMoves = lineForColor(opening.moves, myColor);
     }
-    // Adaptive difficulty uses only real recorded games against bots/computer.
     let effectiveLevel = level;
-    let adaptationNote = '';
     if (adaptive) {
       const recent = db.games.filter((g) => g.userId === user.id && (g.source === 'computer' || g.source === 'bot') && g.variant === 'standard').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
-      if (recent.length === 3 && recent.every((g) => g.result === 'win') && level < 10) {
-        effectiveLevel = level + 1;
-        adaptationNote = 'Increased one level after 3 wins in a row.';
-      } else if (recent.length === 3 && recent.every((g) => g.result === 'loss') && level > 1) {
-        effectiveLevel = level - 1;
-        adaptationNote = 'Reduced one level after 3 losses in a row.';
-      }
+      if (recent.length === 3 && recent.every((g) => g.result === 'win') && level < 10) effectiveLevel = level + 1;
+      else if (recent.length === 3 && recent.every((g) => g.result === 'loss') && level > 1) effectiveLevel = level - 1;
     }
     const preset = SKILL_LEVELS[effectiveLevel - 1];
     const timeControl: TimeControl = customTc ? customTimeControl(Math.max(1, customMinutes), Math.max(0, customIncrement)) : getTimeControl(tcId);
-    const config: GameRoomConfig = {
+    const eloNum = Number(preset.elo.replace(/[^0-9]/g, '').slice(0, 4)) || 1200;
+    launchGame({
       mode: 'computer', variant: 'standard', skill: preset, playerColor: myColor, playerName: user.displayName,
       opponentName: `Stockfish · ${preset.label.replace(/^Level \d+ · /, '')}`, opponentAvatar: null, timeControl,
-      hintsDefault: hints, save: true, contextLabel: `Play Computer · Level ${effectiveLevel}`, backTo: '/play/computer', backLabel: 'New setup',
-    };
-    if (adaptationNote) setError(null);
-    setStarted({ config, key: Date.now() });
-  }
-
-  if (started) {
-    return (
-      <div className="page">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStarted(null)}><ArrowLeft size={14} /> Change setup</button>
-          <div className="text-[12px] text-muted">Practice game · unrated · saved automatically</div>
-        </div>
-        <GameRoom key={started.key} config={started.config} />
-      </div>
-    );
+      hintsDefault: hints, save: true, rated: true, opponentElo: eloNum, contextLabel: `Play Computer · Level ${effectiveLevel}`, backTo: '/play/computer', backLabel: 'New setup',
+    });
+    navigate('/game');
   }
 
   const preset = SKILL_LEVELS[level - 1];
   return (
-    <div className="page">
-      <PageHeader eyebrow="Play Computer" title="Face Stockfish at your level." subtitle="Real Stockfish 19 Lite runs in a Web Worker in your browser. Strength levels are estimated difficulty, not official FIDE ratings. Practice games never change your chess ratings." actions={<Link to="/play/bots" className="btn btn-secondary"><Bot size={15} /> Prefer personality? Try Bot Arena</Link>} />
+    <div className="page max-w-[720px]">
+      <PageHeader eyebrow="Play Computer" title="Play Stockfish" subtitle="Choose a level. Every finished game changes your rating." actions={<Link to="/play/bots" className="btn btn-secondary"><Bot size={15} /> Bot Arena</Link>} />
       {error && <Notice tone="warn">{error}</Notice>}
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
+      <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-4">
           <section className="card card-pad">
             <div className="flex items-center justify-between gap-3 mb-4">
@@ -300,23 +252,10 @@ export function PlayComputerPage() {
           </section>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2.5 text-[13px] font-semibold text-inksoft cursor-pointer"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} className="accent-[var(--brand)] w-4 h-4" /> Enable move hints during the game</label>
+            <label className="inline-flex items-center gap-2.5 text-[13px] font-semibold text-inksoft cursor-pointer"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} className="accent-[var(--brand)] w-4 h-4" /> Move hints</label>
             <button type="button" className="btn btn-primary btn-lg" onClick={start} disabled={positionType === 'fen' && !fenCheck.valid}><Play size={16} fill="currentColor" /> Start game</button>
           </div>
         </div>
-
-        <aside className="card card-pad xl:sticky xl:top-6">
-          <div className="section-title mb-3">Starting position preview</div>
-          <ChessBoard fen={previewFen} orientation={previewColor === 'w' ? 'white' : 'black'} pieceSet={prefs?.pieceSet ?? 'cburnett'} boardTheme={prefs?.boardTheme ?? 'wz-green'} showCoordinates={prefs?.showCoordinates ?? true} />
-          <div className="mt-4 flex flex-col gap-2 text-[12.5px]">
-            <div className="flex items-center justify-between"><span className="text-muted">Opponent</span><span className="font-bold">Stockfish · Level {level}</span></div>
-            <div className="flex items-center justify-between"><span className="text-muted">Strength</span><span className="font-bold">{preset.elo} estimate</span></div>
-            <div className="flex items-center justify-between"><span className="text-muted">Clock</span><span className="font-bold">{customTc ? `${customMinutes} + ${customIncrement}` : timeControlTitle(getTimeControl(tcId))}</span></div>
-            <div className="flex items-center justify-between"><span className="text-muted">Rated</span><span className="font-bold">No · practice game</span></div>
-          </div>
-          <div className="divider my-4" />
-          <div className="flex items-start gap-2.5 text-[12px] text-muted leading-relaxed"><Info size={15} className="flex-none mt-0.5" /><span>The game is saved to your archive when it ends. Full Stockfish review is free and unlimited. MR Ayush in Bot Arena uses a stronger, deeper configuration than level 10.</span></div>
-        </aside>
       </div>
     </div>
   );
@@ -345,7 +284,7 @@ export function BotArenaPage() {
   const [challenge, setChallenge] = useState<{ profile: ReturnType<typeof customBotToProfile>; emoji: string | null } | null>(null);
   const [challengeColor, setChallengeColor] = useState<'white' | 'black' | 'random'>('random');
   const [challengeTc, setChallengeTc] = useState('10+0');
-  const [started, setStarted] = useState<{ config: GameRoomConfig; key: number } | null>(null);
+  const navigate = useNavigate();
   const [creatorOpen, setCreatorOpen] = useState(false);
   const [form, setForm] = useState(emptyBotForm());
   const [formError, setFormError] = useState<string | null>(null);
@@ -359,14 +298,16 @@ export function BotArenaPage() {
     if (!challenge || !user) return;
     const bot = challenge.profile;
     const myColor: 'w' | 'b' = challengeColor === 'white' ? 'w' : challengeColor === 'black' ? 'b' : Math.random() < 0.5 ? 'w' : 'b';
+    const eloNum = Number((bot.estimatedElo.match(/\d{3,4}/) ?? ['1200'])[0]);
     const config: GameRoomConfig = {
       mode: 'bot', variant: 'standard', bot, playerColor: myColor, playerName: user.displayName, opponentName: bot.name,
       opponentAvatar: bot.image || null, opponentEmoji: bot.image ? null : challenge.emoji ?? bot.avatar ?? null,
-      botId: bot.id, timeControl: getTimeControl(challengeTc), hintsDefault: false, save: true, contextLabel: `Bot Arena · ${bot.name}`,
-      backTo: '/play/bots', backLabel: 'Back to Arena',
+      botId: bot.id, timeControl: getTimeControl(challengeTc), hintsDefault: false, save: true, rated: true, opponentElo: eloNum,
+      contextLabel: `Bot Arena · ${bot.name}`, backTo: '/play/bots', backLabel: 'Back to Arena',
     };
     setChallenge(null);
-    setStarted({ config, key: Date.now() });
+    launchGame(config);
+    navigate('/game');
   }
 
   function saveCustomBot() {
@@ -379,21 +320,9 @@ export function BotArenaPage() {
     setForm(emptyBotForm());
   }
 
-  if (started) {
-    return (
-      <div className="page">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStarted(null)}><ArrowLeft size={14} /> Back to Bot Arena</button>
-          <div className="text-[12px] text-muted">Bot game · unrated · saved automatically</div>
-        </div>
-        <GameRoom key={started.key} config={started.config} />
-      </div>
-    );
-  }
-
   return (
     <div className="page">
-      <PageHeader eyebrow="wzChess Bot Arena" title="Pick your opponent. Mind their personality." subtitle="Six characters, six styles, one final boss. Bot ratings are estimated difficulty levels, not official FIDE ratings. Bot games are unrated and saved to your archive." actions={<button type="button" className="btn btn-primary" onClick={() => setCreatorOpen(true)}><Plus size={16} /> Create a bot</button>} />
+      <PageHeader eyebrow="Bot Arena" title="Pick your opponent." subtitle="Six characters, six styles, one final boss. Every finished game changes your rating." actions={<button type="button" className="btn btn-primary" onClick={() => setCreatorOpen(true)}><Plus size={16} /> Create a bot</button>} />
 
       {/* MR Ayush feature */}
       <section className="card overflow-hidden">
@@ -495,7 +424,7 @@ export function BotArenaPage() {
               <div><div className="label">Your colour</div><Segmented value={challengeColor} onChange={setChallengeColor} options={[{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }, { value: 'random', label: 'Random' }]} /></div>
               <Field label="Time control"><select className="select" value={challengeTc} onChange={(e) => setChallengeTc(e.target.value)}>{TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{timeControlTitle(t)}</option>)}</select></Field>
             </div>
-            <Notice tone="neutral" icon={<Info size={15} />}>Bot games are unrated and never affect your chess ratings. Takebacks are limited to 3 per game. Every finished game is saved and can be reviewed for free.</Notice>
+            <Notice tone="neutral" icon={<Info size={15} />}>Rated game. Your rating goes up after a win and down after a loss.</Notice>
           </div>
         )}
       </Modal>
@@ -539,50 +468,30 @@ export function BotArenaPage() {
 
 export function LocalPlayPage() {
   const { user } = useAuth();
-  const db = useDB();
-  const prefs = user ? db.preferences[user.id] : null;
   const [opponentName, setOpponentName] = useState('Friend');
   const [tcId, setTcId] = useState('10+0');
-  const [started, setStarted] = useState<{ config: GameRoomConfig; key: number } | null>(null);
+  const navigate = useNavigate();
   if (!user) return null;
 
   function start() {
-    const config: GameRoomConfig = {
+    launchGame({
       mode: 'local', variant: 'standard', playerColor: 'w', playerName: user!.displayName, opponentName: opponentName.trim() || 'Friend',
-      opponentAvatar: null, timeControl: getTimeControl(tcId), hintsDefault: true, save: true, contextLabel: 'Local two-player',
+      opponentAvatar: null, timeControl: getTimeControl(tcId), hintsDefault: true, save: true, rated: false, contextLabel: 'Local two-player',
       backTo: '/play/local', backLabel: 'New local game',
-    };
-    setStarted({ config, key: Date.now() });
-  }
-
-  if (started) {
-    return (
-      <div className="page">
-        <div className="flex flex-wrap items-center justify-between gap-3"><button type="button" className="btn btn-secondary btn-sm" onClick={() => setStarted(null)}><ArrowLeft size={14} /> New local game</button><div className="text-[12px] text-muted">Pass & play · both sides share this screen · saved from White’s perspective</div></div>
-        <GameRoom key={started.key} config={started.config} />
-      </div>
-    );
+    });
+    navigate('/game');
   }
 
   return (
-    <div className="page">
-      <PageHeader eyebrow="Local game" title="Two players, one board." subtitle="Share this device with a friend. White is your account; Black is your guest. Take turns, chat about the game, and review it together afterwards." />
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
-        <div className="card card-pad flex flex-col gap-4">
-          <div className="grid sm:grid-cols-2 gap-4">
-            <Field label="White (you)"><input className="input" value={user.displayName} readOnly /></Field>
-            <Field label="Black (your guest)"><input className="input" value={opponentName} onChange={(e) => setOpponentName(e.target.value)} maxLength={28} placeholder="Friend's name" /></Field>
-          </div>
-          <Field label="Time control"><select className="select" value={tcId} onChange={(e) => setTcId(e.target.value)}>{TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{timeControlTitle(t)}</option>)}</select></Field>
-          <label className="inline-flex items-center gap-2.5 text-[13px] text-inksoft font-semibold"><input type="checkbox" defaultChecked disabled className="accent-[var(--brand)] w-4 h-4" /> Hints, takebacks and draw agreement are available from the side panel</label>
-          <button type="button" className="btn btn-primary btn-lg sm:self-start" onClick={start}><Users size={16} /> Start local game</button>
-          <Notice tone="neutral" icon={<Info size={15} />}>Prefer to play on separate devices? Open Play Online and create a private room. It works between two tabs on this browser; internet play needs Supabase configured.</Notice>
+    <div className="page max-w-[560px]">
+      <PageHeader eyebrow="Local game" title="Two players, one board." subtitle="Share this device with a friend." />
+      <div className="card card-pad flex flex-col gap-4">
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Field label="White (you)"><input className="input" value={user.displayName} readOnly /></Field>
+          <Field label="Black (your guest)"><input className="input" value={opponentName} onChange={(e) => setOpponentName(e.target.value)} maxLength={28} placeholder="Friend's name" /></Field>
         </div>
-        <aside className="card card-pad">
-          <div className="section-title mb-3">Board preview</div>
-          <ChessBoard fen={START_FEN} orientation="white" pieceSet={prefs?.pieceSet ?? 'cburnett'} boardTheme={prefs?.boardTheme ?? 'wz-green'} showCoordinates={prefs?.showCoordinates ?? true} />
-          <p className="text-[12.5px] text-muted leading-relaxed mt-3.5">Games are recorded as standard, unrated games from White’s perspective. Your guest does not need an account.</p>
-        </aside>
+        <Field label="Time control"><select className="select" value={tcId} onChange={(e) => setTcId(e.target.value)}>{TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{timeControlTitle(t)}</option>)}</select></Field>
+        <button type="button" className="btn btn-primary btn-lg sm:self-start" onClick={start}><Users size={16} /> Start local game</button>
       </div>
     </div>
   );
@@ -612,35 +521,24 @@ export function VariantsPage() {
   const [selected, setSelected] = useState<VariantId | null>(initial ?? null);
   const [color, setColor] = useState<'white' | 'black' | 'random'>('random');
   const [tcId, setTcId] = useState('10+0');
-  const [started, setStarted] = useState<{ config: GameRoomConfig; key: number } | null>(null);
   if (!user) return null;
   const variant = VARIANTS.find((v) => v.id === selected);
   const playable = VARIANTS.filter((v) => v.playable);
-  const upcoming = VARIANTS.filter((v) => !v.playable);
 
   function start() {
     if (!selected || !variant) return;
     const myColor: 'w' | 'b' = color === 'white' ? 'w' : color === 'black' ? 'b' : Math.random() < 0.5 ? 'w' : 'b';
-    const config: GameRoomConfig = {
+    launchGame({
       mode: 'variant', variant: selected, skill: SKILL_LEVELS[5], playerColor: myColor, playerName: user!.displayName,
-      opponentName: 'Variant Sparring Engine', opponentAvatar: null, timeControl: getTimeControl(tcId), hintsDefault: true, save: true,
+      opponentName: 'Variant Sparring Engine', opponentAvatar: null, timeControl: getTimeControl(tcId), hintsDefault: true, save: true, rated: false,
       contextLabel: `${variant.name} (variant)`, backTo: '/variants', backLabel: 'Variants',
-    };
-    setStarted({ config, key: Date.now() });
-  }
-
-  if (started) {
-    return (
-      <div className="page">
-        <div className="flex flex-wrap items-center justify-between gap-3"><button type="button" className="btn btn-secondary btn-sm" onClick={() => setStarted(null)}><ArrowLeft size={14} /> Back to Variants</button><div className="text-[12px] text-muted">Variant game · unrated · saved separately from standard chess</div></div>
-        <GameRoom key={started.key} config={started.config} />
-      </div>
-    );
+    });
+    navigate('/game');
   }
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Chess Variants" title="Different rules. Same board." subtitle="Variant games are saved with their own variant label and never mix with standard chess statistics or ratings. We only offer variants whose rules this build enforces correctly." />
+      <PageHeader eyebrow="Chess Variants" title="Different rules. Same board." subtitle="Two extra ways to win. Variant games do not change your rating." />
       {selected && variant && (
         <section className="card card-pad border-brand/40">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -650,23 +548,16 @@ export function VariantsPage() {
             </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelected(null); if (variantId) navigate('/variants'); }}>Close setup</button>
           </div>
-          <div className="grid lg:grid-cols-[1fr_340px] gap-6 mt-5 items-start">
-            <div>
-              <p className="text-[13.5px] text-inksoft leading-relaxed">{variant.description}</p>
-              <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2 mt-4">
-                {variant.rules.map((r) => <div key={r} className="flex items-start gap-2 text-[13px]"><Check size={15} className="text-brand flex-none mt-0.5" /> {r}</div>)}
-              </div>
-              <div className="mt-5 grid sm:grid-cols-2 gap-4 max-w-xl">
-                <div><div className="label">Your colour</div><Segmented value={color} onChange={setColor} options={[{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }, { value: 'random', label: 'Random' }]} /></div>
-                <Field label="Time control"><select className="select" value={tcId} onChange={(e) => setTcId(e.target.value)}>{TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{timeControlTitle(t)}</option>)}</select></Field>
-              </div>
-              <button type="button" className="btn btn-primary btn-lg mt-4" onClick={start}><Play size={16} fill="currentColor" /> Start {variant.name}</button>
-              <p className="text-[11.5px] text-muted mt-2.5 leading-relaxed max-w-xl">The sparring engine is Stockfish making legal moves; it is not specifically tuned for variant win conditions, unlike MR Ayush or the standard computer levels. Perfect for learning the rules and having fun.</p>
+          <div className="mt-5 max-w-xl">
+            <p className="text-[13.5px] text-inksoft leading-relaxed">{variant.description}</p>
+            <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2 mt-4">
+              {variant.rules.map((r) => <div key={r} className="flex items-start gap-2 text-[13px]"><Check size={15} className="text-brand flex-none mt-0.5" /> {r}</div>)}
             </div>
-            <div className="rounded-2xl bg-surface2 border border-line p-3.5">
-              <div className="section-title mb-2.5">Starting board</div>
-              <ChessBoard fen={START_FEN} orientation={color === 'black' ? 'black' : 'white'} pieceSet={prefs?.pieceSet ?? 'cburnett'} boardTheme={prefs?.boardTheme ?? 'wz-green'} showCoordinates={prefs?.showCoordinates ?? true} />
+            <div className="mt-5 grid sm:grid-cols-2 gap-4">
+              <div><div className="label">Your colour</div><Segmented value={color} onChange={setColor} options={[{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }, { value: 'random', label: 'Random' }]} /></div>
+              <Field label="Time control"><select className="select" value={tcId} onChange={(e) => setTcId(e.target.value)}>{TIME_CONTROLS.map((t) => <option key={t.id} value={t.id}>{timeControlTitle(t)}</option>)}</select></Field>
             </div>
+            <button type="button" className="btn btn-primary btn-lg mt-4" onClick={start}><Play size={16} fill="currentColor" /> Start {variant.name}</button>
           </div>
         </section>
       )}
@@ -689,18 +580,6 @@ export function VariantsPage() {
         </div>
       </div>
 
-      <div>
-        <h2 className="text-[17px] font-extrabold tracking-tight mb-1">Not available in this build</h2>
-        <p className="text-[12.5px] text-muted mb-3">We would rather tell you than show a button that does not work. Each of these needs a correct variant rules engine and, for some, real-time servers.</p>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          {upcoming.map((v) => (
-            <article key={v.id} className="panel p-4 opacity-90">
-              <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2.5"><span className="w-8 h-8 rounded-xl bg-surface2 grid place-items-center text-muted"><v.icon size={16} /></span><h3 className="font-extrabold text-[13.5px]">{v.name}</h3></div><span className="badge"><Lock size={10} /> Planned</span></div>
-              <p className="text-[12.5px] text-muted leading-relaxed mt-2.5">{v.description}</p>
-            </article>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

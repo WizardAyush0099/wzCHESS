@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   ArrowLeft, ArrowRight, BarChart3, BookOpen, Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Clock3, Copy, Download,
-  Info, Lightbulb, Loader2, Play, RefreshCw, RotateCcw, Search, Share2, Sparkles, Target, X,
+  Info, Lightbulb, Loader2, MessageSquare, Pause, Play, RefreshCw, RotateCcw, Search, Share2, Sparkles, Target, X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useDB } from '../lib/useDB';
@@ -18,9 +18,12 @@ import { terminationLabel } from '../lib/stats';
 import ChessBoard from '../components/Board';
 import { AccuracyRing, EvalGraph } from '../components/charts';
 import { Avatar, CLASS_META, ClassBadge, Field, Modal, Notice, PageHeader, ProgressBar, ResultPill, Segmented, Spinner } from '../components/ui';
+import { COACH_BY_ID } from '../data/learn';
+import { coachForMove, coachLine } from '../data/coachTalk';
 
 const ALL_CLASSES: Classification[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'blunder', 'missed-win', 'only-move', 'forced'];
 const BAD_CLASSES: Classification[] = ['inaccuracy', 'mistake', 'blunder', 'missed-win'];
+const BADGE_CLASSES: Classification[] = ['brilliant', 'great', 'best', 'book', 'inaccuracy', 'mistake', 'blunder', 'missed-win', 'only-move'];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function classColor(c: Classification): string {
@@ -86,12 +89,14 @@ export default function ReviewPage() {
   const [runError, setRunError] = useState<string | null>(null);
   const [quality, setQuality] = useState<'standard' | 'deep'>('standard');
   const [ply, setPly] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [savedCounts, setSavedCounts] = useState<{ highlights: number; mistakes: number } | null>(null);
   const [retryMove, setRetryMove] = useState<MoveAnnotation | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [prevGameId, setPrevGameId] = useState(gameId);
   const runIdRef = useRef(0);
   const autoStartedRef = useRef(false);
+  const autoPlayedRef = useRef(false);
   const reviewRef = useRef<HTMLDivElement | null>(null);
 
   const game: GameRecord | undefined = user ? db.games.find((g) => g.id === gameId && g.userId === user.id) : undefined;
@@ -101,7 +106,7 @@ export default function ReviewPage() {
   if (prevGameId !== gameId) {
     setPrevGameId(gameId);
     setReview(null); setRunning(false); setProgress(null); setRunError(null); setPly(0); setSavedCounts(null); setRetryMove(null);
-    autoStartedRef.current = false; runIdRef.current += 1;
+    autoStartedRef.current = false; autoPlayedRef.current = false; setPlaying(false); runIdRef.current += 1;
   }
 
   // Load an existing saved review.
@@ -120,6 +125,23 @@ export default function ReviewPage() {
     return () => window.clearTimeout(t);
   }, [game?.id, params, review, running, engineStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Auto-play the game as soon as a review is ready (loaded or newly run).
+  useEffect(() => {
+    if (!review || autoPlayedRef.current) return;
+    autoPlayedRef.current = true;
+    setPly(0);
+    setPlaying(true);
+  }, [review]);
+
+  // Step through the moves automatically while auto-play is on.
+  useEffect(() => {
+    if (!playing || !review) return;
+    const totalMoves = review.moves.length;
+    if (ply >= totalMoves) { setPlaying(false); return; }
+    const t = window.setTimeout(() => setPly((p) => Math.min(totalMoves, p + 1)), 950);
+    return () => window.clearTimeout(t);
+  }, [playing, ply, review]);
+
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(null), 3200);
@@ -132,6 +154,7 @@ export default function ReviewPage() {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (retryMove) return;
       const max = review?.moves.length ?? 0;
+      setPlaying(false);
       if (e.key === 'ArrowLeft') { e.preventDefault(); setPly((p) => Math.max(0, p - 1)); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); setPly((p) => Math.min(max, p + 1)); }
       else if (e.key === 'Home') { e.preventDefault(); setPly(0); }
@@ -146,6 +169,7 @@ export default function ReviewPage() {
     if (!force && review) return;
     const runId = ++runIdRef.current;
     setRunning(true); setRunError(null); setProgress(null); setSavedCounts(null); setRetryMove(null); setPly(0);
+    setPlaying(false); autoPlayedRef.current = false;
     try {
       let engine = engineRef.current;
       for (let i = 0; i < 120 && !engine; i++) { await sleep(60); engine = engineRef.current; }
@@ -176,6 +200,18 @@ export default function ReviewPage() {
   const lastMove = current ? { from: current.uci.slice(0, 2), to: current.uci.slice(2, 4) } : null;
   const arrows = current && current.bestMove.length >= 4 ? [{ from: current.bestMove.slice(0, 2), to: current.bestMove.slice(2, 4), color: '#2e9e68' }] : [];
   const opening = useMemo(() => (moves.length ? game?.openingName : null), [moves.length, game?.openingName]);
+  const badgeMeta = current && BADGE_CLASSES.includes(current.classification) ? CLASS_META[current.classification] : null;
+  const squareBadge = current && badgeMeta ? { square: current.uci.slice(2, 4), symbol: badgeMeta.short, color: badgeMeta.color, background: badgeMeta.bg } : null;
+  const coachNote = useMemo(() => {
+    if (!review) return null;
+    const ms = review.moves;
+    if (ply <= 0) return { coachId: 'review', text: coachLine('review', 'start', 0) };
+    if (ply >= ms.length) return { coachId: 'review', text: coachLine('review', 'end', 0) };
+    const m = ms[ply - 1];
+    const coachId = coachForMove(m.classification, m.phase);
+    return { coachId, text: coachLine(coachId, m.classification, m.ply) };
+  }, [review, ply]);
+  const noteCoach = coachNote ? COACH_BY_ID[coachNote.coachId] : null;
 
   if (!user) return null;
   if (!game) {
@@ -295,17 +331,19 @@ export default function ReviewPage() {
                   <ResultPill result={game.result} />
                   <span className="badge">{game.playerColor === 'w' ? 'You played White' : 'You played Black'}</span>
                   <span className="badge">{formatDuration(game.durationMs)}</span>
+                  {playing && <span className="badge badge-brand"><Play size={10} /> Auto-playing</span>}
                 </div>
                 <div className="flex items-center gap-1">
-                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => setPly(0)} disabled={ply === 0} aria-label="Starting position"><ChevronFirst size={17} /></button>
-                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => setPly((p) => Math.max(0, p - 1))} disabled={ply === 0} aria-label="Previous move"><ChevronLeft size={17} /></button>
+                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => { setPlaying(false); setPly(0); }} disabled={ply === 0} aria-label="Starting position"><ChevronFirst size={17} /></button>
+                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => { setPlaying(false); setPly((p) => Math.max(0, p - 1)); }} disabled={ply === 0} aria-label="Previous move"><ChevronLeft size={17} /></button>
+                  <button type="button" className="btn btn-primary btn-icon mx-0.5" onClick={() => { if (ply >= moves.length) { setPly(0); setPlaying(true); } else setPlaying((p) => !p); }} aria-label={playing ? 'Pause auto-play' : 'Play moves automatically'} title={playing ? 'Pause' : 'Auto-play'}>{playing ? <Pause size={17} /> : <Play size={17} />}</button>
                   <span className="mx-1.5 text-[12px] font-bold text-muted tabular-nums">{ply}/{moves.length}</span>
-                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => setPly((p) => Math.min(moves.length, p + 1))} disabled={ply === moves.length} aria-label="Next move"><ChevronRight size={17} /></button>
-                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => setPly(moves.length)} disabled={ply === moves.length} aria-label="Final position"><ChevronLast size={17} /></button>
+                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => { setPlaying(false); setPly((p) => Math.min(moves.length, p + 1)); }} disabled={ply === moves.length} aria-label="Next move"><ChevronRight size={17} /></button>
+                  <button type="button" className="btn btn-secondary btn-icon" onClick={() => { setPlaying(false); setPly(moves.length); }} disabled={ply === moves.length} aria-label="Final position"><ChevronLast size={17} /></button>
                 </div>
               </div>
 
-              <ChessBoard fen={boardFen} orientation={game.playerColor === 'w' ? 'white' : 'black'} lastMove={lastMove} arrows={arrows} movableColor="none" autoQueen={prefs?.autoQueen ?? false} showCoordinates={prefs?.showCoordinates ?? true} showLegalMoves={prefs?.showLegalMoves ?? true} pieceSet={prefs?.pieceSet ?? 'cburnett'} boardTheme={prefs?.boardTheme ?? 'wz-green'} animate={prefs?.animations ?? true} moveEffect={current && (current.classification === 'brilliant' || current.classification === 'great') ? { kind: current.classification, square: current.uci.slice(2, 4), key: current.ply } : null} />
+              <ChessBoard fen={boardFen} orientation={game.playerColor === 'w' ? 'white' : 'black'} lastMove={lastMove} arrows={arrows} squareBadge={squareBadge} movableColor="none" autoQueen={prefs?.autoQueen ?? false} showCoordinates={prefs?.showCoordinates ?? true} showLegalMoves={prefs?.showLegalMoves ?? true} pieceSet={prefs?.pieceSet ?? 'cburnett'} boardTheme={prefs?.boardTheme ?? 'wz-green'} animate={prefs?.animations ?? true} moveEffect={current && (current.classification === 'brilliant' || current.classification === 'great') ? { kind: current.classification, square: current.uci.slice(2, 4), key: current.ply } : null} />
 
               {/* Current move detail */}
               {ply === 0 ? (
@@ -360,10 +398,10 @@ export default function ReviewPage() {
                           if (!m) return <span key={side} className="move-cell !cursor-default opacity-40">—</span>;
                           const idx = m.ply;
                           return (
-                            <button key={side} type="button" className={`move-cell !flex items-center gap-1.5 ${ply === idx ? 'active' : ''}`} onClick={() => setPly(idx)} title={CLASS_META[m.classification]?.label}>
+                            <button key={side} type="button" className={`move-cell !flex items-center gap-1.5 ${ply === idx ? 'active' : ''}`} onClick={() => { setPlaying(false); setPly(idx); }} title={CLASS_META[m.classification]?.label}>
                               <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: classColor(m.classification) }} />
                               <span className="font-mono font-bold">{m.san}</span>
-                              {BAD_CLASSES.includes(m.classification) && <span className="ml-auto text-[10px] font-extrabold" style={{ color: classColor(m.classification) }}>{CLASS_META[m.classification]?.short}</span>}
+                              <span className="ml-auto text-[10px] font-extrabold" style={{ color: classColor(m.classification) }}>{CLASS_META[m.classification]?.short}</span>
                             </button>
                           );
                         })}
@@ -374,8 +412,27 @@ export default function ReviewPage() {
               </div>
             </div>
 
-            {/* RIGHT: summary, graph, accuracy, phases */}
+            {/* RIGHT: coach, summary, graph, accuracy, phases */}
             <aside className="flex flex-col gap-4 min-w-0 w-full max-w-[840px] mx-auto xl:mx-0">
+              {coachNote && noteCoach && (
+                <div className="panel overflow-hidden">
+                  <div className="panel-head !py-3.5">
+                    <div className="panel-title flex items-center gap-2"><MessageSquare size={15} /> Coach commentary</div>
+                    {playing ? (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPlaying(false)}><Pause size={12} /> Pause</button>
+                    ) : (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { if (ply >= moves.length) setPly(0); setPlaying(true); }}><Play size={12} /> Auto-play</button>
+                    )}
+                  </div>
+                  <div className="p-4 flex items-start gap-3">
+                    <Avatar name={noteCoach.name} color={noteCoach.accent} size={40} />
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-extrabold">{noteCoach.name} · {noteCoach.title}</div>
+                      <div key={`${ply}-${coachNote.coachId}`} className="chat-bubble bot mt-1.5 !max-w-full animate-fade-up">{coachNote.text}</div>
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="panel overflow-hidden">
                 <div className="panel-head !py-3.5"><div className="panel-title flex items-center gap-2"><BarChart3 size={15} /> Accuracy</div><span className="badge">depth {review.depth}</span></div>
                 <div className="p-4">

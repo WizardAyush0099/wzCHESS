@@ -197,7 +197,7 @@ export function ProfilePage() {
                 return (
                   <div key={r.key} className="card px-4 py-3.5">
                     <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted">{r.label}</div>
-                    <div className="font-display text-[26px] font-semibold leading-none mt-1.5">{e?.rating ?? 'Unrated'}</div>
+                    <div className="font-display text-[26px] font-semibold leading-none mt-1.5">{e?.rating ?? 800}</div>
                     <div className="text-[11px] text-muted mt-1.5">{e?.rating ? `Peak ${e.peak ?? e.rating} · ${e.games} rated games` : 'Rated online play not enabled'}</div>
                   </div>
                 );
@@ -208,7 +208,7 @@ export function ProfilePage() {
                 <div className="text-[11px] text-muted mt-1.5">Peak {pz.ratingPeak ?? pz.rating ?? 1200} · {pz.total} attempt{pz.total === 1 ? '' : 's'}</div>
               </div>
             </div>
-            <p className="hint mt-2.5">Chess ratings remain unrated until server-validated online play is enabled. Puzzle ratings are live and change after every attempt.</p>
+            <p className="hint mt-2.5">Every account starts at 800. Your rating goes up after a win and down after a loss. Puzzle ratings change after every attempt.</p>
           </section>
 
           <section>

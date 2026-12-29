@@ -186,8 +186,8 @@ export default function DashboardPage() {
           <div key={r.key} className="card w-[112px] aspect-square p-3 flex flex-col justify-between">
             <div className="section-title">{r.label}</div>
             <div>
-              <div className="display-num text-[26px] leading-none">{ratings[r.key].rating ?? '—'}</div>
-              <div className="text-[10.5px] text-muted mt-1">{ratings[r.key].rating === null ? 'Unrated' : `${ratings[r.key].games} games`}</div>
+              <div className="display-num text-[26px] leading-none">{ratings[r.key].rating ?? 800}</div>
+              <div className="text-[10.5px] text-muted mt-1">{ratings[r.key].games} game{ratings[r.key].games === 1 ? '' : 's'}</div>
             </div>
           </div>
         ))}
@@ -206,41 +206,6 @@ export default function DashboardPage() {
           </div>
         </Link>
       </div>
-
-      {/* Rectangular slider: friends */}
-      <section>
-        <div className="flex items-end justify-between gap-3 mb-2">
-          <h2 className="text-[16px] font-extrabold tracking-tight">Friends</h2>
-          <Link to="/friends" className="inline-flex items-center gap-1 text-[12.5px] font-bold text-muted hover:text-ink"><UserPlus size={14} /> Find friends</Link>
-        </div>
-        <div className="h-slider" aria-label="Friends">
-          {friendCards.length === 0 && (
-            <Link to="/friends" className="card card-pad w-[250px] flex flex-col justify-between gap-3 hover:border-linestrong transition-colors">
-              <div className="flex items-center gap-3">
-                <span className="w-12 h-12 rounded-full bg-surface2 grid place-items-center text-muted"><Users size={22} /></span>
-                <div><div className="font-extrabold text-[14px]">Add friends</div><div className="text-[11.5px] text-muted">Search usernames and send a request</div></div>
-              </div>
-              <span className="btn btn-secondary btn-sm w-full">Find friends</span>
-            </Link>
-          )}
-          {friendCards.map((f) => {
-            const online = isOnline(f);
-            return (
-              <div key={f.id} className="card card-pad w-[230px] flex flex-col items-center text-center gap-2">
-                <div className="relative">
-                  <Link to={`/profile/${f.username}`}><Avatar name={f.displayName} src={f.avatarUrl} color={f.avatarColor} glyph={f.avatarGlyph} size={58} /></Link>
-                  <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-surface ${online ? 'bg-brand' : 'bg-muted'}`} title={online ? 'Online' : 'Offline'} />
-                </div>
-                <div className="min-w-0 w-full">
-                  <div className="font-extrabold text-[13.5px] truncate">{f.displayName}</div>
-                  <div className="text-[11.5px] text-muted truncate">@{f.username} · {online ? 'Online' : 'Offline'}</div>
-                </div>
-                <button type="button" className="btn btn-primary btn-sm w-full" onClick={() => challengeFriend(f)}><Swords size={13} /> Challenge</button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
 
       {/* Recent matches */}
       <section className="panel">

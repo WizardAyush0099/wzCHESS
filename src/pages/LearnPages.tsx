@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   ArrowLeft, ArrowRight, BookOpen, Brain, Check, ChevronLeft, ChevronRight, Clock3, Compass, GraduationCap, Info, Lightbulb, MessageSquare,
-  Pause, Play, RefreshCw, RotateCcw, Search, Send, Sparkles, Sprout, Target, Trophy, X, Zap, type LucideIcon,
+  Pause, Play, RefreshCw, RotateCcw, Search, Send, Sparkles, Sprout, Swords, Target, Trophy, X, Zap, type LucideIcon,
 } from 'lucide-react';
+import { launchGame } from '../lib/activeGame';
+import { coachToProfile, LEGENDS, legendToProfile } from '../data/legends';
+import { getTimeControl } from '../lib/chess';
+import type { BotProfile } from '../types';
 import { useAuth } from '../lib/auth';
 import { useDB } from '../lib/useDB';
 import { useStockfish } from '../lib/useEngine';
 import { LESSONS, LESSON_BY_ID, COACHES, COACH_BY_ID, type Coach, type DemoStep, type Lesson } from '../data/learn';
+import { coachLine } from '../data/coachTalk';
 import { ENDGAME_POSITIONS, type EndgamePosition } from '../data/endgames';
 import { completeCoachStep } from '../lib/services';
 import { buildImprovementReport, getUserGames, puzzleSummary, reviewInsights, summarizeGames } from '../lib/stats';
@@ -347,18 +352,28 @@ export function LessonPage() {
 
 /* ------------------------------ Coaches list ------------------------------ */
 
+function launchBotGame(profile: BotProfile, navigate: ReturnType<typeof useNavigate>, userName: string, opts: { coachId?: string; backTo?: string; backLabel?: string } = {}) {
+  const elo = Number((profile.estimatedElo.match(/\d{3,4}/) ?? ['1200'])[0]);
+  const isCoach = Boolean(opts.coachId);
+  launchGame({
+    mode: 'bot', variant: 'standard', bot: profile, playerColor: Math.random() < 0.5 ? 'w' : 'b', playerName: userName,
+    opponentName: profile.name, opponentAvatar: null, botId: profile.id,
+    timeControl: getTimeControl('unlimited'), hintsDefault: isCoach, save: true, rated: true, opponentElo: elo,
+    coachId: opts.coachId, unlimitedUndo: true, blunderTakeback: true,
+    contextLabel: `${isCoach ? 'Coach game' : 'Legend game'} · ${profile.name}`, backTo: opts.backTo ?? '/coaches', backLabel: opts.backLabel ?? 'Back',
+  });
+  navigate('/game');
+}
+
 export function CoachesPage() {
   const { user } = useAuth();
   const db = useDB();
+  const navigate = useNavigate();
   if (!user) return null;
   const progress = db.coachProgress.filter((p) => p.userId === user.id && p.completed);
   return (
     <div className="page">
-      <PageHeader eyebrow="AI Chess Coaches" title="A coach for every part of your game." subtitle="Six specialist coaches: rules and first principles, tactics, openings, endgames, advanced strategy, and Arjun — your personal game-review coach. They explain ideas and show them on a real board." />
-
-      <Notice tone="info" icon={<Info size={16} />}>
-        <strong>How these coaches work:</strong> wzChess coaches are structured, rule-based assistants that run fully on your device. In local mode they do not call a cloud AI service, and nothing is sent anywhere. Arjun reads your real saved games and review statistics. For open-ended conversation beyond the suggested questions, a cloud AI backend must be connected (see README).
-      </Notice>
+      <PageHeader eyebrow="Coaches" title="Play a coach. Learn every move." subtitle="Play a full game against a coach or a chess legend. They talk to you while you play. If you blunder, you get the move back. Takebacks are unlimited." />
 
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
         {COACHES.map((c) => {
@@ -375,23 +390,42 @@ export function CoachesPage() {
               </div>
               <div className="text-[13.5px] font-semibold leading-snug">{c.tagline}</div>
               <p className="text-[12.5px] text-muted leading-relaxed">{c.description}</p>
-              <div className="text-[11.5px] text-muted"><b className="text-ink">Focus:</b> {c.expertise}</div>
-              <div className="flex flex-wrap gap-1.5"><span className="badge">{c.difficulty}</span><span className="badge">{c.lessonIds.length} lesson{c.lessonIds.length === 1 ? '' : 's'} · {done} done</span><span className="badge">Rule-based · on-device</span></div>
+              <div className="flex flex-wrap gap-1.5"><span className="badge">{c.difficulty}</span><span className="badge">{c.lessonIds.length} lesson{c.lessonIds.length === 1 ? '' : 's'} · {done} done</span></div>
               <div className="flex flex-wrap gap-2 mt-auto pt-1">
-                <Link to={`/coaches/${c.id}`} className="btn btn-primary btn-sm flex-1"><MessageSquare size={13} /> Chat with {c.name}</Link>
-                <Link to={`/lessons/${c.demoLessonId}`} className="btn btn-secondary btn-sm"><Play size={13} /> Demo lesson</Link>
+                <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => launchBotGame(coachToProfile(c), navigate, user.displayName, { coachId: c.id })}><Swords size={13} /> Play {c.name}</button>
+                <Link to={`/coaches/${c.id}`} className="btn btn-secondary btn-sm"><MessageSquare size={13} /> Chat</Link>
+                <Link to={`/lessons/${c.demoLessonId}`} className="btn btn-ghost btn-sm"><Play size={13} /> Lessons</Link>
               </div>
             </article>
           );
         })}
       </div>
 
-      <div className="card card-pad mt-6">
-        <div className="section-title mb-2.5">What coaches can do</div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-[12.5px] text-muted">
-          {[{ icon: <MessageSquare size={16} />, t: 'Answer your questions', d: 'Ask a suggested question or type your own. The coach matches it to a clear, prepared explanation.' }, { icon: <Play size={16} />, t: 'Show it on the board', d: 'Many answers include an interactive board demo with play, pause and move-by-move controls.' }, { icon: <Search size={16} />, t: 'Analyse your games', d: 'Arjun turns your real review statistics into a personal improvement report and weekly plan.' }, { icon: <GraduationCap size={16} />, t: 'Send you to practice', d: 'Each coach links to their lessons, puzzles, endgames or analysis tools for the next step.' }].map((x) => <div key={x.t} className="rounded-xl border border-line bg-surface2 px-3.5 py-3"><div className="w-8 h-8 rounded-xl bg-surface border border-line grid place-items-center text-inksoft mb-2">{x.icon}</div><div className="font-extrabold text-[13px] text-ink">{x.t}</div><div className="mt-1 leading-relaxed">{x.d}</div></div>)}
+      <section>
+        <div className="mb-3">
+          <h2 className="text-[19px] font-extrabold tracking-tight">Play the legends</h2>
+          <p className="text-[13px] text-muted mt-0.5">Real-life greats, tuned to a similar strength and style. Every legend talks during the game.</p>
         </div>
-      </div>
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {LEGENDS.map((l) => (
+            <article key={l.id} className="card card-pad flex flex-col gap-3">
+              <div className="flex items-start gap-3">
+                <span className="w-12 h-12 rounded-2xl grid place-items-center text-[24px] flex-none border" style={{ background: `${l.accent}1c`, borderColor: `${l.accent}44` }} aria-hidden="true">{l.flag}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap"><h3 className="text-[16.5px] font-extrabold tracking-tight">{l.name}</h3><span className="badge badge-gold">{l.peakElo}</span></div>
+                  <div className="text-[11.5px] text-muted mt-0.5">{l.country} · {l.years}</div>
+                </div>
+              </div>
+              <div className="text-[13px] font-semibold leading-snug">{l.style}</div>
+              <p className="text-[12.5px] text-muted leading-relaxed">{l.bio}</p>
+              <div className="flex items-center gap-2 mt-auto pt-1">
+                <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => launchBotGame(legendToProfile(l), navigate, user.displayName, { coachId: 'review', backTo: '/coaches', backLabel: 'Back to coaches' })}><Swords size={13} /> Play {l.name.split(' ')[0]}</button>
+                <span className="text-[11.5px] text-muted">Peak Elo {l.peakElo}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -447,6 +481,7 @@ export function CoachPage() {
   const { coachId } = useParams();
   const { user } = useAuth();
   const db = useDB();
+  const navigate = useNavigate();
   const coach: Coach | undefined = coachId ? COACH_BY_ID[coachId] : undefined;
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -458,7 +493,7 @@ export function CoachPage() {
   useEffect(() => {
     if (!coach || initialisedRef.current) return;
     initialisedRef.current = true;
-    setMessages([{ id: nextIdRef.current++, from: 'coach', text: `Hi, I’m ${coach.name}, your ${coach.title.toLowerCase()}. ${coach.description}\n\nAsk me one of the questions below, or type your own. ${coach.usesGameHistory ? 'I will use your real saved games and review statistics.' : 'I can also show an idea on the board.'}` }]);
+    setMessages([{ id: nextIdRef.current++, from: 'coach', text: `Hi, I’m ${coach.name}. Play a full game with me and I will guide every move. If you blunder, take it back and try again — takebacks are unlimited.\n\n“${coachLine(coach.id, 'start', 0)}”` }]);
     setDemoLessonId(coach.demoLessonId);
   }, [coach]);
 
@@ -507,7 +542,6 @@ export function CoachPage() {
     <div className="page">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link to="/coaches" className="btn btn-secondary btn-sm"><ArrowLeft size={14} /> All coaches</Link>
-        <span className="badge">Rule-based · runs on your device</span>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -518,6 +552,10 @@ export function CoachPage() {
           <p className="text-[13.5px] text-muted mt-1 max-w-[70ch] leading-relaxed">{coach.tagline}</p>
         </div>
       </div>
+
+      <button type="button" className="btn btn-primary btn-lg sm:self-start" onClick={() => launchBotGame(coachToProfile(coach), navigate, user.displayName, { coachId: coach.id, backTo: `/coaches/${coach.id}`, backLabel: `Back to ${coach.name}` })}>
+        <Swords size={17} /> Play a game with {coach.name}
+      </button>
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_400px] gap-5 items-start">
         <section className="panel overflow-hidden min-w-0">
@@ -546,7 +584,7 @@ export function CoachPage() {
               <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder={`Ask ${coach.name} a question…`} maxLength={500} aria-label={`Ask ${coach.name}`} />
               <button type="submit" className="btn btn-primary" disabled={!input.trim()}><Send size={15} /> Send</button>
             </form>
-            <p className="hint mt-2">Answers are matched to prepared explanations by keyword. If nothing matches, {coach.name} says so instead of guessing. {coach.usesGameHistory ? 'Arjun recalculates your statistics each time you ask.' : ''}</p>
+            <p className="hint mt-2">Prefer to learn by playing? Tap “Play a game with {coach.name}” above.</p>
           </div>
         </section>
 
@@ -569,7 +607,7 @@ export function CoachPage() {
               })}
             </div>
           </div>
-          <Notice tone="neutral" icon={<Info size={15} />}>{coach.name} is a local, rule-based coach. For a live language-model tutor, connect an AI backend as described in the README. wzChess never pretends a scripted reply is a live model.</Notice>
+
         </aside>
       </div>
     </div>

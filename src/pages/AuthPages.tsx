@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { SignIn, SignUp } from '@clerk/clerk-react';
+import { SignIn, SignUp } from '@clerk/react';
 import {
   ArrowRight, BarChart3, Bot, Check, ChevronLeft, Copy, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, Sparkles, Swords, Target, User, UserPlus, Zap,
 } from 'lucide-react';

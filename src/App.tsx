@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { ClerkProvider } from '@clerk/clerk-react';
+import { ClerkProvider } from '@clerk/react';
 import { lazy, Suspense } from 'react';
 import { ClerkAuthProvider, LocalAuthProvider, clerkPublishableKey, isClerkConfigured, useAuth } from './lib/auth';
 import { useDB } from './lib/useDB';
